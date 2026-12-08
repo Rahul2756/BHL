@@ -1,0 +1,50 @@
+{
+  "name": "bfhl-field-portal-backend",
+  "version": "1.0.0",
+  "description": "Independent Backend API for BFHL Team Lead Field Portal (NH-12 Baharampore-Farakka)",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "type-check": "tsc --noEmit",
+    "seed:master": "tsx src/scripts/seedMaster.ts",
+    "provision:user": "tsx src/scripts/provisionUser.ts",
+    "test": "vitest run"
+  },
+  "keywords": [
+    "bfhl",
+    "nh12",
+    "highway-maintenance",
+    "field-portal",
+    "express",
+    "mongodb",
+    "mongoose",
+    "typescript"
+  ],
+  "license": "PROPRIETARY",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.7.4",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.9.5",
+    "multer": "^2.0.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^1.4.12",
+    "@types/node": "^22.10.5",
+    "@types/supertest": "^6.0.3",
+    "mongodb-memory-server": "^10.1.4",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.9"
+  }
+}

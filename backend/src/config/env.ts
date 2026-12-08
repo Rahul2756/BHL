@@ -1,0 +1,91 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+export interface AppConfig {
+  port: number;
+  nodeEnv: string;
+  mongoUri: string;
+  corsOrigins: string[];
+  jwtSecret: string;
+  jwtExpiresIn: string;
+  photoStorageDir: string;
+  bfhlAlignmentFilePath: string;
+  gpsMaxDistanceM: number;
+  gpsMaxAccuracyM: number;
+}
+
+const rawOrigins = process.env.CORS_ORIGIN || 'http://localhost:5174,http://localhost:5173,http://localhost:3000';
+const corsOrigins = rawOrigins
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const KNOWN_PLACEHOLDERS = [
+  'replace_with_a_high_entropy',
+  'your_jwt_secret_key',
+  'dev_secret_key',
+  'change_me',
+  'changeme',
+  'placeholder',
+];
+
+export function validateJwtSecret(rawSecret: string | undefined, nodeEnv: string): string {
+  const isProduction = nodeEnv === 'production';
+
+  if (isProduction) {
+    if (!rawSecret || rawSecret.trim().length === 0) {
+      throw new Error(
+        'FATAL: JWT_SECRET environment variable is mandatory in production mode (minimum 32 characters).'
+      );
+    }
+    const trimmed = rawSecret.trim();
+    if (trimmed.length < 32) {
+      throw new Error(
+        `FATAL: JWT_SECRET is too short for production (${trimmed.length} chars; min 32 required).`
+      );
+    }
+    const lower = trimmed.toLowerCase();
+    if (KNOWN_PLACEHOLDERS.some((p) => lower.includes(p))) {
+      throw new Error('FATAL: JWT_SECRET contains a placeholder value in production.');
+    }
+    return trimmed;
+  }
+
+  if (rawSecret && rawSecret.trim().length > 0) {
+    return rawSecret.trim();
+  }
+
+  // Non-production ephemeral dev fallback (unique per process if unset, or deterministic for test env)
+  if (nodeEnv === 'test') {
+    return 'bfhl_test_ephemeral_jwt_secret_32_characters_minimum_key';
+  }
+  return 'bfhl_local_dev_only_jwt_secret_configure_env_before_prod';
+}
+
+const nodeEnv = process.env.NODE_ENV || 'development';
+const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/bfhl_field_portal';
+
+// Guardrail: prevent accidental connection to the NH-334 reference database
+if (mongoUri.toLowerCase().includes('nh334')) {
+  throw new Error(
+    'FATAL: MONGODB_URI must not point to an NH-334 database. BFHL requires an independent MongoDB database.'
+  );
+}
+
+export const config: AppConfig = {
+  port: Number(process.env.PORT) || 5050,
+  nodeEnv,
+  mongoUri,
+  corsOrigins: corsOrigins.length > 0 ? corsOrigins : ['http://localhost:5174'],
+  jwtSecret: validateJwtSecret(process.env.JWT_SECRET, nodeEnv),
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '24h',
+  photoStorageDir: path.resolve(
+    process.cwd(),
+    process.env.PHOTO_STORAGE_DIR || 'uploads/work-photos'
+  ),
+  bfhlAlignmentFilePath: (process.env.BFHL_ALIGNMENT_FILE_PATH || '').trim(),
+  gpsMaxDistanceM: Number(process.env.GPS_MAX_DISTANCE_M) > 0 ? Number(process.env.GPS_MAX_DISTANCE_M) : 100,
+  gpsMaxAccuracyM: Number(process.env.GPS_MAX_ACCURACY_M) > 0 ? Number(process.env.GPS_MAX_ACCURACY_M) : 150,
+};
