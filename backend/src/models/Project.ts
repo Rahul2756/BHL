@@ -34,6 +34,10 @@ export interface IProject {
     maxDistanceM: number;
     maxAccuracyM: number;
   };
+  schedule?: {
+    startDate?: string | null;
+    targetCompletionDate?: string | null;
+  };
   status: 'active' | 'completed' | 'on_hold';
   createdAt: Date;
   updatedAt: Date;
@@ -114,6 +118,10 @@ const ProjectSchema = new Schema<IProject>(
       alignmentAvailable: { type: Boolean, default: false },
       maxDistanceM: { type: Number, default: 100 },
       maxAccuracyM: { type: Number, default: 150 },
+    },
+    schedule: {
+      startDate: { type: String, default: null },
+      targetCompletionDate: { type: String, default: null },
     },
     status: {
       type: String,

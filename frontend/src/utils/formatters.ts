@@ -93,3 +93,11 @@ export function getTodayIstDate(): string {
     day: '2-digit',
   }).format(new Date());
 }
+
+export function formatInr(amount: number | null | undefined, decimals = 2): string {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—';
+  return `₹${amount.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}

@@ -36,7 +36,7 @@ export const AuthenticatedImage: React.FC<{
 
   if (failed) {
     return (
-      <div className={`flex flex-col items-center justify-center bg-slate-100 text-slate-400 text-xs p-4 ${className}`}>
+      <div className={`flex flex-col items-center justify-center bg-slate-900 text-slate-400 text-xs p-4 ${className}`}>
         <ImageOff className="w-5 h-5 mb-1" />
         <span>Image unavailable</span>
       </div>
@@ -45,8 +45,8 @@ export const AuthenticatedImage: React.FC<{
 
   if (!objectUrl) {
     return (
-      <div className={`flex items-center justify-center bg-slate-100 text-slate-400 ${className}`}>
-        <Loader2 className="w-5 h-5 animate-spin" />
+      <div className={`flex items-center justify-center bg-slate-900 text-slate-400 ${className}`}>
+        <Loader2 className="w-5 h-5 animate-spin text-[#00E599]" />
       </div>
     );
   }
