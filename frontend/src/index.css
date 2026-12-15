@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 @layer base {
   html {
@@ -10,5 +11,43 @@
   body {
     background-color: #030712;
     color: #f8fafc;
+  }
+}
+
+/* Dark theme Leaflet overrides for Module 03 2D GIS Map */
+.bfhl-leaflet-container {
+  background: #040912 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+}
+.bfhl-leaflet-container .leaflet-popup-content-wrapper,
+.bfhl-leaflet-container .leaflet-popup-tip {
+  background: #07101d;
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.bfhl-leaflet-container .leaflet-tooltip {
+  background: rgba(5, 11, 20, 0.92);
+  color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  font-size: 10px;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .bfhl-no-print {
+    display: none !important;
+  }
+  .bfhl-print-surface {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+  .bfhl-print-surface * {
+    color: #0f172a !important;
   }
 }

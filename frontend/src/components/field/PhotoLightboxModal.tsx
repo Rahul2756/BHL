@@ -11,6 +11,8 @@ import {
   ChevronRight,
   AlertCircle,
   Loader2,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 
 interface PhotoLightboxModalProps {
@@ -31,6 +33,7 @@ export const PhotoLightboxModal: React.FC<PhotoLightboxModalProps> = ({
   const { apiFetch } = useAuth();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [zoom, setZoom] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +42,7 @@ export const PhotoLightboxModal: React.FC<PhotoLightboxModalProps> = ({
     if (isOpen) {
       setCurrentIndex(initialIndex >= 0 && initialIndex < photos.length ? initialIndex : 0);
       setZoom(1);
+      setIsFullscreen(false);
     }
   }, [isOpen, initialIndex, photos.length]);
 
@@ -101,7 +105,11 @@ export const PhotoLightboxModal: React.FC<PhotoLightboxModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-5xl bg-[#090F1A] border border-white/15 rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
+        className={`relative bg-[#090F1A] border border-white/15 shadow-2xl flex flex-col overflow-hidden ${
+          isFullscreen
+            ? 'w-screen h-screen rounded-none max-w-none max-h-none'
+            : 'w-full max-w-5xl rounded-2xl max-h-[92vh]'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0E1726]/90">
@@ -152,6 +160,18 @@ export const PhotoLightboxModal: React.FC<PhotoLightboxModalProps> = ({
                 className="p-1.5 rounded hover:bg-white/10 text-slate-300 disabled:opacity-30 cursor-pointer"
               >
                 <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Full Screen Viewer'}
+                onClick={() => setIsFullscreen((f) => !f)}
+                className="p-1.5 rounded hover:bg-white/10 text-slate-300 cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4" />
+                ) : (
+                  <Maximize2 className="w-4 h-4" />
+                )}
               </button>
             </div>
             <button

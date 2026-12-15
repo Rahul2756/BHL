@@ -47,43 +47,184 @@ export interface GpsChainageVerificationResult {
 
 const EARTH_RADIUS_M = 6371000;
 
-export function loadBfhlAlignmentPoints(customFilePath?: string): AlignmentPoint[] | null {
-  const filePath = (customFilePath ?? config.bfhlAlignmentFilePath ?? '').trim();
-  if (!filePath) {
+export const DEFAULT_BFHL_CSV_ALIGNMENT_RELATIVE_PATH = 'Data/BFHL 191.7 to 202.5.csv';
+
+interface CachedAlignment {
+  resolvedPath: string;
+  mtimeMs: number;
+  points: AlignmentPoint[];
+}
+
+const alignmentCache = new Map<string, CachedAlignment>();
+
+export function resolveAlignmentFilePath(rawFilePath: string): string | null {
+  const cleaned = rawFilePath.trim();
+  if (!cleaned) return null;
+  const posixRel = cleaned.replace(/\\/g, '/');
+
+  if (path.isAbsolute(cleaned) && fs.existsSync(cleaned) && fs.statSync(cleaned).isFile()) {
+    return cleaned;
+  }
+
+  const candidateRoots = [
+    process.cwd(),
+    path.resolve(process.cwd(), '..'),
+    path.resolve(__dirname, '../..'),
+    path.resolve(__dirname, '../../..'),
+    path.resolve(__dirname, '../../../..'),
+  ];
+
+  for (const root of candidateRoots) {
+    for (const rel of [cleaned, posixRel]) {
+      const candidate = path.resolve(root, rel);
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    }
+  }
+
+  return null;
+}
+
+function parseCsvAlignmentPoints(raw: string): AlignmentPoint[] {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return [];
+
+  const headerCols = lines[0].split(',').map((h) => h.trim().toLowerCase());
+  const chIdx = headerCols.findIndex((h) => h === 'chainage' || h === 'chainage_km' || h === 'km');
+  const latIdx = headerCols.findIndex((h) => h === 'latitude' || h === 'lat');
+  const lonIdx = headerCols.findIndex((h) => h === 'longitude' || h === 'lon' || h === 'lng');
+
+  if (chIdx === -1 || latIdx === -1 || lonIdx === -1) {
+    return [];
+  }
+
+  const byChainage = new Map<number, AlignmentPoint>();
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',').map((c) => c.trim());
+    if (cols.length <= Math.max(chIdx, latIdx, lonIdx)) continue;
+
+    const chainageKm = Number(cols[chIdx]);
+    const lat = Number(cols[latIdx]);
+    const lon = Number(cols[lonIdx]);
+
+    if (
+      !Number.isFinite(chainageKm) ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      chainageKm < 0 ||
+      lat < -90 ||
+      lat > 90 ||
+      lon < -180 ||
+      lon > 180
+    ) {
+      continue;
+    }
+
+    const chainageM = Math.round(chainageKm * 1000);
+    byChainage.set(chainageM, { chainageM, lat, lon });
+  }
+
+  return Array.from(byChainage.values()).sort((a, b) => a.chainageM - b.chainageM);
+}
+
+function parseJsonAlignmentPoints(raw: string): AlignmentPoint[] {
+  const parsed = JSON.parse(raw);
+
+  // Support { points: [{ chainageM, lat, lon }] }
+  if (Array.isArray(parsed?.points)) {
+    return parsed.points
+      .filter(
+        (p: any) =>
+          typeof p?.chainageM === 'number' &&
+          typeof p?.lat === 'number' &&
+          typeof p?.lon === 'number'
+      )
+      .map((p: any) => ({
+        chainageM: Number(p.chainageM),
+        lat: Number(p.lat),
+        lon: Number(p.lon),
+      }))
+      .sort((a: AlignmentPoint, b: AlignmentPoint) => a.chainageM - b.chainageM);
+  }
+
+  // Support GeoJSON FeatureCollection with chainageM / chainageKm property on Point features
+  if (parsed?.type === 'FeatureCollection' && Array.isArray(parsed.features)) {
+    const pts: AlignmentPoint[] = [];
+    for (const f of parsed.features) {
+      if (
+        f?.geometry?.type === 'Point' &&
+        Array.isArray(f.geometry.coordinates) &&
+        f.geometry.coordinates.length >= 2
+      ) {
+        const lon = Number(f.geometry.coordinates[0]);
+        const lat = Number(f.geometry.coordinates[1]);
+        const rawM =
+          typeof f?.properties?.chainageM === 'number'
+            ? f.properties.chainageM
+            : typeof f?.properties?.chainageKm === 'number'
+            ? Math.round(f.properties.chainageKm * 1000)
+            : NaN;
+        if (Number.isFinite(rawM) && Number.isFinite(lat) && Number.isFinite(lon)) {
+          pts.push({ chainageM: Math.round(rawM), lat, lon });
+        }
+      }
+    }
+    return pts.sort((a, b) => a.chainageM - b.chainageM);
+  }
+
+  return [];
+}
+
+export function loadBfhlAlignmentPoints(
+  customFilePath?: string,
+  options?: { allowDefaultCsvInTest?: boolean }
+): AlignmentPoint[] | null {
+  const envConfigured = (
+    process.env.BFHL_ALIGNMENT_FILE_PATH ??
+    config.bfhlAlignmentFilePath ??
+    ''
+  ).trim();
+  const explicit = (customFilePath ?? envConfigured).trim();
+  const isTestEnv = (process.env.NODE_ENV || config.nodeEnv) === 'test';
+  const candidatePath =
+    explicit ||
+    (!isTestEnv || options?.allowDefaultCsvInTest
+      ? DEFAULT_BFHL_CSV_ALIGNMENT_RELATIVE_PATH
+      : '');
+
+  if (!candidatePath) {
     return null;
   }
 
-  const resolved = path.isAbsolute(filePath)
-    ? filePath
-    : path.resolve(process.cwd(), filePath);
-
-  if (!fs.existsSync(resolved)) {
+  const resolved = resolveAlignmentFilePath(candidatePath);
+  if (!resolved) {
     return null;
   }
 
   try {
-    const raw = fs.readFileSync(resolved, 'utf-8');
-    const parsed = JSON.parse(raw);
-
-    // Support { points: [{ chainageM, lat, lon }] } or GeoJSON FeatureCollection with chainageM properties
-    if (Array.isArray(parsed?.points)) {
-      const pts = parsed.points
-        .filter(
-          (p: any) =>
-            typeof p?.chainageM === 'number' &&
-            typeof p?.lat === 'number' &&
-            typeof p?.lon === 'number'
-        )
-        .map((p: any) => ({
-          chainageM: Number(p.chainageM),
-          lat: Number(p.lat),
-          lon: Number(p.lon),
-        }))
-        .sort((a: AlignmentPoint, b: AlignmentPoint) => a.chainageM - b.chainageM);
-      return pts.length > 0 ? pts : null;
+    const stat = fs.statSync(resolved);
+    const cached = alignmentCache.get(resolved);
+    if (cached && cached.mtimeMs === stat.mtimeMs) {
+      return cached.points;
     }
 
-    return null;
+    const raw = fs.readFileSync(resolved, 'utf-8');
+    const ext = path.extname(resolved).toLowerCase();
+    const isCsv =
+      ext === '.csv' ||
+      (!ext && raw.trimStart().toLowerCase().startsWith('chainage'));
+
+    const pts = isCsv ? parseCsvAlignmentPoints(raw) : parseJsonAlignmentPoints(raw);
+    if (pts.length === 0) {
+      return null;
+    }
+
+    alignmentCache.set(resolved, { resolvedPath: resolved, mtimeMs: stat.mtimeMs, points: pts });
+    return pts;
   } catch {
     return null;
   }
@@ -105,15 +246,25 @@ export function haversineDistanceM(
   return EARTH_RADIUS_M * c;
 }
 
+/**
+ * Returns interpolated WGS84 coordinates for a chainage strictly inside alignment bounds.
+ * Never clamps chainages outside coverage to first/last coordinate.
+ */
 export function getCoordinatesAtChainage(
   chainageM: number,
   points: AlignmentPoint[]
-): { lat: number; lon: number } {
-  if (chainageM <= points[0].chainageM) {
-    return { lat: points[0].lat, lon: points[0].lon };
-  }
+): { lat: number; lon: number } | null {
+  if (!points || points.length === 0) return null;
+  const first = points[0];
   const last = points[points.length - 1];
-  if (chainageM >= last.chainageM) {
+
+  if (chainageM < first.chainageM || chainageM > last.chainageM) {
+    return null;
+  }
+  if (chainageM === first.chainageM) {
+    return { lat: first.lat, lon: first.lon };
+  }
+  if (chainageM === last.chainageM) {
     return { lat: last.lat, lon: last.lon };
   }
 
@@ -138,18 +289,28 @@ export function getCoordinatesAtChainage(
     }
   }
 
-  return { lat: points[0].lat, lon: points[0].lon };
+  return null;
 }
 
-function getAlignmentSlice(
+export function getAlignmentSlice(
   fromChainageM: number,
   toChainageM: number,
   points: AlignmentPoint[]
 ): AlignmentPoint[] {
+  if (!points || points.length === 0) return [];
   const startM = Math.min(fromChainageM, toChainageM);
   const endM = Math.max(fromChainageM, toChainageM);
+  const minCovM = points[0].chainageM;
+  const maxCovM = points[points.length - 1].chainageM;
+
+  // Never clamp sections extending outside covered alignment bounds
+  if (startM < minCovM || endM > maxCovM) {
+    return [];
+  }
 
   const startCoord = getCoordinatesAtChainage(startM, points);
+  if (!startCoord) return [];
+
   const slice: AlignmentPoint[] = [{ chainageM: startM, lat: startCoord.lat, lon: startCoord.lon }];
 
   for (const pt of points) {
@@ -160,6 +321,7 @@ function getAlignmentSlice(
 
   if (endM > startM) {
     const endCoord = getCoordinatesAtChainage(endM, points);
+    if (!endCoord) return [];
     slice.push({ chainageM: endM, lat: endCoord.lat, lon: endCoord.lon });
   }
 
@@ -297,6 +459,30 @@ export function verifyGpsAgainstChainageRange(
       status: 'ALIGNMENT_UNAVAILABLE',
       message:
         'GPS coordinates and timestamp captured, but chainage verification is pending because the official BFHL alignment file has not been configured yet.',
+      latitude: input.latitude,
+      longitude: input.longitude,
+      accuracyM: normalizedAccuracy,
+      enteredFromChainageM: startM,
+      enteredToChainageM: endM,
+      workRangeText,
+      matchedChainageM: null,
+      matchedChainageText: null,
+      matchedLat: null,
+      matchedLon: null,
+      distanceM: null,
+      configuredMaxDistanceM: maxDistM,
+      configuredMaxAccuracyM: maxAccM,
+    };
+  }
+
+  const minCovM = points[0].chainageM;
+  const maxCovM = points[points.length - 1].chainageM;
+  if (startM < minCovM || endM > maxCovM) {
+    return {
+      isValid: true,
+      isVerified: false,
+      status: 'ALIGNMENT_UNAVAILABLE',
+      message: `Work range (${workRangeText}) lies outside available BFHL GPS alignment coverage (${formatChainageKmText(minCovM)} – ${formatChainageKmText(maxCovM)}). Location saved as Pending Alignment.`,
       latitude: input.latitude,
       longitude: input.longitude,
       accuracyM: normalizedAccuracy,

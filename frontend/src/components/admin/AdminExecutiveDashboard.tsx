@@ -21,12 +21,18 @@ import { VerifiedSubmissionsProofPanel } from './VerifiedSubmissionsProofPanel';
 import { ExecutiveCharts } from './ExecutiveCharts';
 import { TeamLeadPerformanceTable } from './TeamLeadPerformanceTable';
 import { DailyAnalyticsView } from './dailyAnalytics/DailyAnalyticsView';
+import { SpatialStripMapView } from './spatial/SpatialStripMapView';
+import { ChainageLogsDprView } from './chainageLogsDpr/ChainageLogsDprView';
+import { FieldSubmissionsView } from './fieldSubmissions/FieldSubmissionsView';
+import { ReportsView } from './reports/ReportsView';
 import { PhotoLightboxModal } from '../field/PhotoLightboxModal';
 import {
   AlertCircle,
   BarChart2,
   Calendar,
+  Camera,
   FileSpreadsheet,
+  FileText,
   Filter,
   Home,
   Loader2,
@@ -79,7 +85,14 @@ export const AdminExecutiveDashboard: React.FC<AdminExecutiveDashboardProps> = (
   const { user, logout, apiFetch } = useAuth();
   const todayIst = businessDate || getTodayIstDate();
 
-  const [activeModule, setActiveModule] = useState<'EXECUTIVE_SUMMARY' | 'DAILY_ANALYTICS'>('EXECUTIVE_SUMMARY');
+  const [activeModule, setActiveModule] = useState<
+    | 'EXECUTIVE_SUMMARY'
+    | 'DAILY_ANALYTICS'
+    | 'SPATIAL_STRIP_MAP'
+    | 'CHAINAGE_LOGS_DPR'
+    | 'FIELD_SUBMISSIONS_PHOTOS'
+    | 'REPORTS'
+  >('EXECUTIVE_SUMMARY');
   const [refreshNonce, setRefreshNonce] = useState<number>(0);
   const [datePreset, setDatePreset] = useState<DatePreset>('ALL');
   const [draftFilters, setDraftFilters] = useState<FilterState>(DEFAULT_FILTERS);
@@ -223,7 +236,7 @@ export const AdminExecutiveDashboard: React.FC<AdminExecutiveDashboardProps> = (
       {/* =====================================================================
           HERO HEADER BANNER (Matching Reference Screenshot 5)
           ===================================================================== */}
-      <header className="relative border-b border-white/10 bg-gradient-to-r from-[#040811] via-[#06111B] to-[#081A20] overflow-hidden">
+      <header className="relative border-b border-white/10 bg-gradient-to-r from-[#040811] via-[#06111B] to-[#081A20] overflow-hidden bfhl-no-print">
         {/* Stylized Highway Vignette Accent on Right */}
         <div
           aria-hidden="true"
@@ -291,7 +304,13 @@ export const AdminExecutiveDashboard: React.FC<AdminExecutiveDashboardProps> = (
               <button
                 type="button"
                 onClick={() => {
-                  if (activeModule === 'DAILY_ANALYTICS') {
+                  if (
+                    activeModule === 'DAILY_ANALYTICS' ||
+                    activeModule === 'SPATIAL_STRIP_MAP' ||
+                    activeModule === 'CHAINAGE_LOGS_DPR' ||
+                    activeModule === 'FIELD_SUBMISSIONS_PHOTOS' ||
+                    activeModule === 'REPORTS'
+                  ) {
                     setRefreshNonce((n) => n + 1);
                   } else {
                     fetchExecutiveSummary(committedFilters);
@@ -358,20 +377,54 @@ export const AdminExecutiveDashboard: React.FC<AdminExecutiveDashboardProps> = (
               <BarChart2 className="w-3.5 h-3.5" />
               <span>Daily Analytics</span>
             </button>
-            <span
-              title="Module 03 – Requires GPS alignment geometry"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-500 cursor-not-allowed select-none"
+            <button
+              type="button"
+              onClick={() => setActiveModule('SPATIAL_STRIP_MAP')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
+                activeModule === 'SPATIAL_STRIP_MAP'
+                  ? 'bg-emerald-500/15 border border-[#00E599]/50 text-[#00E599] shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
             >
               <MapIcon className="w-3.5 h-3.5" />
               <span>Spatial / Strip Map</span>
-            </span>
-            <span
-              title="Module 04 – Upcoming"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-500 cursor-not-allowed select-none"
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveModule('CHAINAGE_LOGS_DPR')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
+                activeModule === 'CHAINAGE_LOGS_DPR'
+                  ? 'bg-[#00E599]/15 border border-[#00E599]/40 text-[#00E599]'
+                  : 'text-slate-300 hover:text-white border border-transparent'
+              }`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>Chainage Logs &amp; DPR</span>
-            </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveModule('FIELD_SUBMISSIONS_PHOTOS')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
+                activeModule === 'FIELD_SUBMISSIONS_PHOTOS'
+                  ? 'bg-[#00E599]/15 border border-[#00E599]/40 text-[#00E599]'
+                  : 'text-slate-300 hover:text-white border border-transparent'
+              }`}
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Field Submissions &amp; Photos</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveModule('REPORTS')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
+                activeModule === 'REPORTS'
+                  ? 'bg-[#00E599]/15 border border-[#00E599]/40 text-[#00E599]'
+                  : 'text-slate-300 hover:text-white border border-transparent'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Reports</span>
+            </button>
           </nav>
         </div>
       </header>
@@ -381,7 +434,7 @@ export const AdminExecutiveDashboard: React.FC<AdminExecutiveDashboardProps> = (
           ===================================================================== */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
         {/* Global Filter Bar matching Reference Screenshot 5 */}
-        <section className="p-3.5 sm:p-4 rounded-2xl bg-[#060D17] border border-white/10 shadow-lg space-y-3">
+        <section className="p-3.5 sm:p-4 rounded-2xl bg-[#060D17] border border-white/10 shadow-lg space-y-3 bfhl-no-print">
           <div className="flex flex-wrap items-end gap-3">
             {/* Side Toggle Pill Group: LHS | RHS | Both */}
             <div>
@@ -555,7 +608,28 @@ export const AdminExecutiveDashboard: React.FC<AdminExecutiveDashboardProps> = (
           </div>
         </section>
 
-        {activeModule === 'DAILY_ANALYTICS' ? (
+        {activeModule === 'REPORTS' ? (
+          <ReportsView
+            appliedFilters={committedFilters}
+            refreshNonce={refreshNonce}
+          />
+        ) : activeModule === 'FIELD_SUBMISSIONS_PHOTOS' ? (
+          <FieldSubmissionsView
+            appliedFilters={committedFilters}
+            refreshNonce={refreshNonce}
+          />
+        ) : activeModule === 'CHAINAGE_LOGS_DPR' ? (
+          <ChainageLogsDprView
+            appliedFilters={committedFilters}
+            refreshNonce={refreshNonce}
+          />
+        ) : activeModule === 'SPATIAL_STRIP_MAP' ? (
+          <SpatialStripMapView
+            appliedFilters={committedFilters}
+            refreshNonce={refreshNonce}
+            onSideQuickChange={(nextSide) => applyFilterPatchImmediate({ side: nextSide })}
+          />
+        ) : activeModule === 'DAILY_ANALYTICS' ? (
           <DailyAnalyticsView
             appliedFilters={committedFilters}
             refreshNonce={refreshNonce}
