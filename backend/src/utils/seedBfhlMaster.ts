@@ -304,7 +304,7 @@ export async function ensureBfhlMasterData(): Promise<void> {
         title: 'Dense Bituminous Macadam (DBM) Quality Inspection Checklist',
         confirmationStatus: 'PROVISIONAL_PENDING_CONFIRMATION',
         confirmationNote:
-          'Provisional DBM template adapted from MoRTH/reference workflow. Confirm final BFHL DBM / DBM RAP checklist items before production sign-off.',
+          'Provisional DBM template adapted from MoRTH/reference workflow. Confirm final BFHL DBM RAP / DBM PMB checklist items before production sign-off.',
         requiresLayerNumber: true,
         sections: defaultSections,
         items: PROVISIONAL_DBM_ITEMS,

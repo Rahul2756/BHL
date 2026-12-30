@@ -60,11 +60,11 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-lg bg-[#0B111E] border border-rose-500/30 rounded-2xl shadow-2xl overflow-hidden my-auto"
+        className="relative w-full max-w-lg bg-[#0B111E] border-0 sm:border sm:border-rose-500/30 rounded-none sm:rounded-2xl shadow-2xl overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-rose-500/20 bg-rose-950/20">
@@ -149,19 +149,19 @@ export const DeleteConfirmationModal: React.FC<DeleteConfirmationModalProps> = (
             />
           </div>
 
-          <div className="pt-3 border-t border-white/10 flex justify-end gap-3">
+          <div className="pt-3 border-t border-white/10 flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={onClose}
               disabled={isDeleting}
-              className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isDeleting || deletionReason.trim().length < 5}
-              className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
             >
               {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
               <span>{isDeleting ? 'Archiving...' : 'Confirm Archive'}</span>

@@ -49,12 +49,15 @@ export const PhotoLightboxModal: React.FC<PhotoLightboxModalProps> = ({
   const currentPhoto = photos[currentIndex] || null;
 
   const loadPhotoBlob = useCallback(async () => {
-    if (!isOpen || !currentPhoto || !entryId || !currentPhoto.storageKey) return;
+    if (!isOpen || !currentPhoto) return;
+    const photoUrl =
+      currentPhoto.url ||
+      (entryId && currentPhoto.storageKey
+        ? `/api/work-entries/${entryId}/photos/file/${encodeURIComponent(currentPhoto.storageKey)}`
+        : '');
+    if (!photoUrl) return;
     setIsLoading(true);
     setError(null);
-    const photoUrl = `/api/work-entries/${entryId}/photos/file/${encodeURIComponent(
-      currentPhoto.storageKey
-    )}`;
     try {
       const blob = await apiFetch<Blob>(photoUrl, { responseType: 'blob' });
       const objectUrl = URL.createObjectURL(blob);

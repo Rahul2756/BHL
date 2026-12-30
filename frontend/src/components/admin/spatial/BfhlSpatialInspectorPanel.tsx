@@ -71,6 +71,14 @@ export const BfhlSpatialInspectorPanel: React.FC<BfhlSpatialInspectorPanelProps>
         </span>
       );
     }
+    if (gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-500/15 border border-orange-500/35 text-[10px] font-mono font-bold text-orange-300">
+          <ShieldAlert className="w-3 h-3" />
+          OUT_OF_RANGE – TESTING ONLY{accuracyM != null ? ` (±${Math.round(accuracyM)}m)` : ''}
+        </span>
+      );
+    }
     if (gpsStatus === 'REJECTED') {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-[10px] font-mono font-bold text-rose-300">
@@ -239,93 +247,247 @@ export const BfhlSpatialInspectorPanel: React.FC<BfhlSpatialInspectorPanelProps>
             )}
           </div>
         ) : selection.kind === 'INTERVAL' ? (
-          <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-[#040912] border border-cyan-500/30 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-[10px] font-mono font-bold text-cyan-300">
-                  OFFICIAL BOQ INTERVAL • {selection.interval.side} #{selection.interval.slNo}
-                </span>
-                <span className="text-[11px] font-mono text-white font-bold">
-                  {selection.interval.lengthM.toLocaleString('en-IN')} m
-                </span>
-              </div>
-              <div className="text-sm font-black font-mono text-white">
-                Ch. {formatChainagePlus(selection.interval.fromChainageM)} → Ch.{' '}
-                {formatChainagePlus(selection.interval.toChainageM)}
-              </div>
-              <div className="text-[11px] text-slate-400">
-                Source: <span className="text-slate-200 font-mono">BFHL_BOQ01.xlsx ({selection.interval.side} final)</span>
-              </div>
+          (() => {
+            const iv = selection.interval;
+            const overlapping = selection.overlappingEntries;
+            const actList = selection.allActivities || [];
 
-              <div className="pt-1 flex items-center justify-between gap-2">
-                <span
-                  className={`text-[10px] font-mono font-bold ${
-                    selection.interval.withinAlignmentCoverage
-                      ? 'text-[#00E599]'
-                      : 'text-amber-300'
-                  }`}
-                >
-                  {selection.interval.withinAlignmentCoverage
-                    ? '✓ Inside GPS Alignment Coverage'
-                    : '⚠ Outside GPS CSV Bounds'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onFocusChainage(
-                      selection.interval.fromChainageM,
-                      selection.interval.toChainageM
-                    )
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[10px] font-bold cursor-pointer"
-                >
-                  <Navigation className="w-3 h-3" />
-                  Locate
-                </button>
-              </div>
-            </div>
+            // Group real overlapping entries by BOQ item (never inventing assignments!)
+            const byBoqMap = new Map<
+              string,
+              {
+                boqSNo: string;
+                shortName: string;
+                activityType: 'Main' | 'Miscellaneous';
+                unit: string;
+                plannedQty: number;
+                achievedQty: number;
+                boqRemainingQty: number;
+                entryCount: number;
+              }
+            >();
 
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200">
-              BOQ repair stretch defines baseline eligible locations. Specific activity assignments for each interval await official confirmation.
-            </div>
+            for (const entry of overlapping) {
+              const matchedAct = actList.find((a) => a.activityId === entry.activityId);
+              const existing = byBoqMap.get(entry.activityId);
+              if (existing) {
+                existing.plannedQty += entry.plannedQty;
+                existing.achievedQty += entry.achievedQty;
+                existing.entryCount += 1;
+              } else {
+                byBoqMap.set(entry.activityId, {
+                  boqSNo: entry.boqSNo,
+                  shortName: entry.activityShortName,
+                  activityType: entry.activityType,
+                  unit: entry.unit,
+                  plannedQty: entry.plannedQty,
+                  achievedQty: entry.achievedQty,
+                  boqRemainingQty: matchedAct ? matchedAct.boqRemainingQty : 0,
+                  entryCount: 1,
+                });
+              }
+            }
 
-            <div className="space-y-2">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                Overlapping Field Submissions ({selection.overlappingEntries.length})
-              </div>
-              {selection.overlappingEntries.length === 0 ? (
-                <div className="p-3 rounded-xl bg-[#040912] border border-white/10 text-center text-[11px] font-mono text-slate-500">
-                  No submissions overlapping this BOQ interval yet.
+            if (selection.focusedActivity && !byBoqMap.has(selection.focusedActivity.activityId)) {
+              const fa = selection.focusedActivity;
+              byBoqMap.set(fa.activityId, {
+                boqSNo: fa.boqSNo,
+                shortName: fa.shortName,
+                activityType: fa.activityType,
+                unit: fa.unit,
+                plannedQty: 0,
+                achievedQty: 0,
+                boqRemainingQty: fa.boqRemainingQty,
+                entryCount: 0,
+              });
+            }
+
+            const boqBreakdown = Array.from(byBoqMap.values());
+
+            return (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-[#040912] border border-cyan-500/30 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-[10px] font-mono font-bold text-cyan-300">
+                      BOQ INTERVAL • {iv.side} #{iv.slNo}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-white/5 text-[10px] font-mono text-white font-bold">
+                      {iv.lengthM.toLocaleString('en-IN')} m
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/10 font-mono text-[11px]">
+                    <div>
+                      <span className="text-[9px] text-slate-400 block uppercase font-sans">From Chainage</span>
+                      <strong className="text-cyan-300">Ch. {formatChainagePlus(iv.fromChainageM)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-slate-400 block uppercase font-sans">To Chainage</span>
+                      <strong className="text-white">Ch. {formatChainagePlus(iv.toChainageM)}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[9px] text-slate-400 block uppercase font-sans">Side / Count</span>
+                      <strong className="text-emerald-300">
+                        {iv.side} • {overlapping.length} {overlapping.length === 1 ? 'entry' : 'entries'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="pt-1 border-t border-white/10 flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[10px] font-mono font-bold ${
+                        iv.withinAlignmentCoverage ? 'text-[#00E599]' : 'text-amber-300'
+                      }`}
+                    >
+                      {iv.withinAlignmentCoverage
+                        ? '✓ Inside GPS CSV Alignment Coverage'
+                        : '⚠ Outside GPS CSV Coverage (> 202+500)'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onFocusChainage(iv.fromChainageM, iv.toChainageM)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[10px] font-bold cursor-pointer"
+                    >
+                      <Navigation className="w-3 h-3" />
+                      Locate
+                    </button>
+                  </div>
                 </div>
-              ) : (
-                selection.overlappingEntries.map((e) => (
-                  <button
-                    key={e._id}
-                    type="button"
-                    onClick={() => onSelectEntry(e)}
-                    className="w-full text-left p-2.5 rounded-xl bg-[#040912] hover:bg-white/5 border border-white/10 cursor-pointer space-y-1"
-                  >
-                    <div className="flex items-center justify-between text-xs font-bold text-white">
-                      <span>
-                        #{e.boqSNo} {e.activityShortName}
-                      </span>
-                      <span className="text-[10px] font-mono text-[#00E599]">{e.stripState}</span>
+
+                {/* Activity & BOQ Summary inside selected interval (from real records only) */}
+                {boqBreakdown.length > 0 ? (
+                  <div className="space-y-2">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                      BOQ Activity Breakdown in {iv.side} #{iv.slNo} ({boqBreakdown.length})
                     </div>
-                    <div className="text-[10px] font-mono text-slate-400">
-                      {e.workDate} • {e.lane} • {formatQty(e.achievedQty, e.unit)} /{' '}
-                      {formatQty(e.plannedQty, e.unit)} {e.unit}
+                    {boqBreakdown.map((item) => (
+                      <div
+                        key={item.boqSNo}
+                        className="p-3 rounded-xl bg-[#040912] border border-white/10 space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-1.5 font-mono text-[10px]">
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-bold">
+                                BOQ #{item.boqSNo}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded font-bold ${
+                                  item.activityType === 'Main'
+                                    ? 'bg-emerald-500/15 text-[#00E599]'
+                                    : 'bg-purple-500/15 text-purple-300'
+                                }`}
+                              >
+                                {item.activityType}
+                              </span>
+                              <span className="text-slate-400">{item.unit}</span>
+                            </div>
+                            <div className="font-bold text-white mt-1 leading-snug">
+                              {item.shortName}
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-white/5 font-mono text-[10px] text-slate-200 shrink-0">
+                            {item.entryCount} entries
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-white/10 font-mono text-[11px]">
+                          <div>
+                            <span className="text-[9px] text-slate-400 block font-sans">Planned Qty</span>
+                            <strong className="text-blue-300">
+                              {formatQty(item.plannedQty, item.unit as any)} {item.unit}
+                            </strong>
+                          </div>
+                          <div>
+                            <span className="text-[9px] text-slate-400 block font-sans">Actual Achieved</span>
+                            <strong className="text-[#00E599]">
+                              {formatQty(item.achievedQty, item.unit as any)} {item.unit}
+                            </strong>
+                          </div>
+                          <div>
+                            <span className="text-[9px] text-slate-400 block font-sans">Remaining BOQ</span>
+                            <strong className="text-amber-300">
+                              {formatQty(item.boqRemainingQty, item.unit as any)} {item.unit}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 space-y-1">
+                    <div className="font-bold text-amber-300">Work Entry Count: 0</div>
+                    <div>
+                      BOQ repair stretch defines baseline eligible locations on {iv.side}. No work
+                      submissions overlap {formatChainagePlus(iv.fromChainageM)}–{formatChainagePlus(iv.toChainageM)}{' '}
+                      under current filters; select a specific activity above to inspect its BOQ balance.
                     </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    Overlapping Field Submissions ({overlapping.length})
+                  </div>
+                  {overlapping.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-[#040912] border border-white/10 text-center text-[11px] font-mono text-slate-500">
+                      No submissions overlapping this BOQ interval yet.
+                    </div>
+                  ) : (
+                    overlapping.map((e) => (
+                      <button
+                        key={e._id}
+                        type="button"
+                        onClick={() => onSelectEntry(e)}
+                        className="w-full text-left p-2.5 rounded-xl bg-[#040912] hover:bg-white/5 border border-white/10 cursor-pointer space-y-1"
+                      >
+                        <div className="flex items-center justify-between text-xs font-bold text-white">
+                          <span>
+                            #{e.boqSNo} {e.activityShortName}
+                          </span>
+                          <span className="text-[10px] font-mono text-[#00E599]">{e.stripState}</span>
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400">
+                          {e.workDate} • {e.lane} • {formatQty(e.achievedQty, e.unit)} /{' '}
+                          {formatQty(e.plannedQty, e.unit)} {e.unit}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })()
         ) : selection.kind === 'ENTRY' ? (
           (() => {
             const e = selection.entry;
+            const clusterEntries = selection.clusterEntries || [];
             const combinedPhotos = [...e.beforePhotos, ...e.afterPhotos];
             return (
               <div className="space-y-3">
+                {clusterEntries.length > 1 && (
+                  <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 space-y-1.5">
+                    <div className="text-[10px] font-mono font-bold text-cyan-300 uppercase">
+                      Repeated Interval Group ({clusterEntries.length} records on same stretch)
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {clusterEntries.map((ce) => (
+                        <button
+                          key={ce._id}
+                          type="button"
+                          onClick={() => onSelectEntry(ce)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer border ${
+                            ce._id === e._id
+                              ? 'bg-[#00E599] text-black border-[#00E599] font-bold'
+                              : 'bg-[#040912] text-slate-300 border-white/15 hover:text-white'
+                          }`}
+                        >
+                          {ce.workDate} • {ce.lane} ({formatQty(ce.achievedQty, ce.unit)})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {/* Activity + Chainage Summary */}
                 <div className="p-3.5 rounded-xl bg-[#040912] border border-cyan-500/30 space-y-2">
                   <div className="flex items-start justify-between gap-2">

@@ -86,12 +86,12 @@ export const WorkEntryDetailModal: React.FC<WorkEntryDetailModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm bfhl-no-print"
+        className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-5 bg-black/80 backdrop-blur-sm bfhl-no-print"
         role="dialog"
         aria-modal="true"
         aria-label="Work Entry Detail Inspector"
       >
-        <div className="relative w-full max-w-6xl max-h-[92vh] flex flex-col rounded-2xl bg-[#040B14] border border-cyan-500/35 shadow-2xl overflow-hidden">
+        <div className="relative w-full max-w-6xl h-[100dvh] sm:h-auto sm:max-h-[92vh] flex flex-col rounded-none sm:rounded-2xl bg-[#040B14] border-0 sm:border sm:border-cyan-500/35 shadow-2xl overflow-hidden">
           {/* Top Modal Header */}
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 bg-[#07111E] border-b border-white/10">
             <div className="space-y-1">

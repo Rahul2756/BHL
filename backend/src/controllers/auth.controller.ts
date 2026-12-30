@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { validateLoginInput } from '../validators/auth.validator';
 import { AuthService } from '../services/auth.service';
+import { ensureDatabaseConnected } from '../config/db';
+import mongoose from 'mongoose';
 
 export class AuthController {
   public static async login(req: Request, res: Response): Promise<void> {
@@ -11,6 +13,18 @@ export class AuthController {
         error: validation.error || 'Invalid login request.',
       });
       return;
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      const ok = await ensureDatabaseConnected();
+      if (!ok) {
+        res.status(503).json({
+          success: false,
+          error:
+            'Database connection is currently unavailable; reconnecting to MongoDB. Please try again in a few seconds.',
+        });
+        return;
+      }
     }
 
     try {

@@ -15,8 +15,17 @@ export function formatChainagePlus(metres: number | null | undefined): string {
 
 export function kmInputToMetres(kmStr: string): number | null {
   if (!kmStr || kmStr.trim() === '') return null;
-  const n = Number(kmStr);
+  const cleaned = kmStr.trim().replace(/^(ch\.?|km)\s*/i, '').replace(/,/g, '').trim();
+  const plusMatch = /^(\d+)\+(\d{1,3})$/.exec(cleaned);
+  if (plusMatch) {
+    const km = Number(plusMatch[1]);
+    const rem = Number(plusMatch[2]);
+    if (!Number.isFinite(km) || !Number.isFinite(rem) || rem < 0 || rem >= 1000) return null;
+    return km * 1000 + rem;
+  }
+  const n = Number(cleaned);
   if (!Number.isFinite(n) || n < 0) return null;
+  if (!cleaned.includes('.') || n >= 1000) return Math.round(n);
   return Math.round(n * 1000);
 }
 
@@ -60,7 +69,7 @@ export function computeQuantityClient(params: {
       const q = roundQty(lengthM * widthM, unit);
       return {
         quantity: q,
-        explanation: `${lengthM} m × ${widthM} m = ${q} ${unit}`,
+        explanation: `${formatQty(lengthM)} m × ${widthM} m = ${formatQty(q, unit)} ${unit}`,
       };
     }
     return { quantity: null, explanation: `Length (m) × Width (m) = ${unit}` };
@@ -70,7 +79,7 @@ export function computeQuantityClient(params: {
     const q = roundQty(lengthM * widthM * depthM, unit);
     return {
       quantity: q,
-      explanation: `${lengthM} m × ${widthM} m × ${depthM} m = ${q} ${unit}`,
+      explanation: `${formatQty(lengthM)} m × ${widthM} m × ${depthM} m = ${formatQty(q, unit)} ${unit}`,
     };
   }
   return { quantity: null, explanation: `Length (m) × Width (m) × Depth (m) = ${unit}` };

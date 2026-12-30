@@ -5,11 +5,17 @@ import request from 'supertest';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import path from 'path';
 import { createApp } from '../src/app';
-import { User, Activity, Project, DailyWorkEntry, WorkEntryAuditLog } from '../src/models';
+import { User, Activity, Project, DailyWorkEntry, WorkEntryAuditLog, WorkPhoto } from '../src/models';
 import { AuthService } from '../src/services/auth.service';
 import { ensureBfhlMasterData } from '../src/utils/seedBfhlMaster';
-import { verifyGpsAgainstChainageRange } from '../src/utils/chainageGpsVerifier';
+import {
+  DEFAULT_BFHL_CSV_ALIGNMENT_RELATIVE_PATH,
+  getCoordinatesAtChainage,
+  loadBfhlAlignmentPoints,
+  verifyGpsAgainstChainageRange,
+} from '../src/utils/chainageGpsVerifier';
 
 let mongod: MongoMemoryServer;
 let app: ReturnType<typeof createApp>;
@@ -18,10 +24,17 @@ let tl2Token: string;
 let projectObj: any;
 let activities: any[];
 let tempAlignmentPath: string;
+let prevAlignmentEnv: string | undefined;
 
 describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
   beforeAll(async () => {
+    prevAlignmentEnv = process.env.BFHL_ALIGNMENT_FILE_PATH;
     process.env.NODE_ENV = 'test';
+    process.env.BFHL_ALIGNMENT_FILE_PATH = path.resolve(
+      __dirname,
+      '../..',
+      DEFAULT_BFHL_CSV_ALIGNMENT_RELATIVE_PATH
+    );
     mongod = await MongoMemoryServer.create();
     const uri = mongod.getUri('bfhl_field_portal_test');
     await mongoose.connect(uri);
@@ -77,6 +90,8 @@ describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
   });
 
   afterAll(async () => {
+    if (prevAlignmentEnv === undefined) delete process.env.BFHL_ALIGNMENT_FILE_PATH;
+    else process.env.BFHL_ALIGNMENT_FILE_PATH = prevAlignmentEnv;
     if (tempAlignmentPath && fs.existsSync(tempAlignmentPath)) {
       fs.unlinkSync(tempAlignmentPath);
     }
@@ -118,10 +133,10 @@ describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
     expect(activities.length).toBe(24);
     const mainActs = activities.filter((a) => a.activityType === 'Main');
     const miscActs = activities.filter((a) => a.activityType === 'Miscellaneous');
-    expect(mainActs.length).toBe(15);
-    expect(miscActs.length).toBe(9);
+    expect(mainActs.length).toBe(16);
+    expect(miscActs.length).toBe(8);
 
-    const milling1 = activities.find((a) => a.shortName === 'Milling1');
+    const milling1 = activities.find((a) => a.code === 'MILLING_1');
     expect(milling1.unit).toBe('Sqmt');
     expect(milling1.boqTargetQty).toBe(9450);
 
@@ -132,7 +147,7 @@ describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
   });
 
   it('3. Morning Planned Entry: Main (Sqmt), Cum, and Miscellaneous (MT) + automatic quantity calculations', async () => {
-    const milling1 = activities.find((a) => a.shortName === 'Milling1'); // Sqmt (L * W)
+    const milling1 = activities.find((a) => a.code === 'MILLING_1'); // Sqmt (L * W)
     const res1 = await request(app)
       .post('/api/work-entries')
       .set('Authorization', `Bearer ${tlToken}`)
@@ -177,7 +192,7 @@ describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
   });
 
   it('4. Chainage validation & Overlap Detection across conflicting lanes (F/L vs F/L & S/L)', async () => {
-    const milling1 = activities.find((a) => a.shortName === 'Milling1');
+    const milling1 = activities.find((a) => a.code === 'MILLING_1');
 
     // Out of bounds chainage
     const outOfBounds = await request(app)
@@ -243,7 +258,7 @@ describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
   });
 
   it('5. Evening Actual Work, Pending Calculation, Photo Capture (Live Camera + GPS Pending Alignment), Edit with Reason, and Audit Trail', async () => {
-    const milling1 = activities.find((a) => a.shortName === 'Milling1');
+    const milling1 = activities.find((a) => a.code === 'MILLING_1');
     const entriesRes = await request(app)
       .get('/api/work-entries')
       .set('Authorization', `Bearer ${tlToken}`);
@@ -265,27 +280,58 @@ describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
       .attach('photos', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]), 'gallery.jpg');
     expect(galleryReject.status).toBe(400);
 
-    // Live camera BEFORE photo upload when BFHL alignment file is NOT configured -> saved as PENDING_ALIGNMENT (NOT falsely VERIFIED)
+    // Live camera BEFORE photo upload with real CSV alignment coordinates -> saved as VERIFIED
+    const pts = loadBfhlAlignmentPoints(process.env.BFHL_ALIGNMENT_FILE_PATH, { allowDefaultCsvInTest: true })!;
+    const workPt = getCoordinatesAtChainage(191750, pts)!;
+
     const liveBefore = await request(app)
       .post(`/api/work-entries/${entry._id}/photos`)
       .set('Authorization', `Bearer ${tlToken}`)
       .field('photoType', 'BEFORE')
       .field('captureSource', 'LIVE_CAMERA')
       .field('evidenceCategory', 'Milling Width')
-      .field('latitude', '24.1010')
-      .field('longitude', '88.2500')
+      .field('latitude', String(workPt.lat))
+      .field('longitude', String(workPt.lon))
       .field('accuracyM', '12')
       .attach('photos', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]), 'before_live.jpg');
     expect(liveBefore.status).toBe(201);
-    expect(liveBefore.body.data.photos[0].gpsVerification.verificationResult).toBe('PENDING_ALIGNMENT');
+    expect(liveBefore.body.data.photos[0].gpsVerification.verificationResult).toBe('VERIFIED');
 
-    // Unavailable reason for AFTER photo
+    // Camera bypass (/photos/unavailable) must be blocked strictly
     const unavailRes = await request(app)
       .post(`/api/work-entries/${entry._id}/photos/unavailable`)
       .set('Authorization', `Bearer ${tlToken}`)
       .send({ photoType: 'AFTER', reason: 'Heavy monsoon rain at site after sunset' });
-    expect(unavailRes.status).toBe(200);
-    expect(unavailRes.body.data.verificationStatus.isVerified).toBe(true);
+    expect(unavailRes.status).toBe(400);
+    expect(unavailRes.body.code).toBe('CAMERA_BYPASS_NOT_ALLOWED');
+
+    // Completing without AFTER live photo is blocked
+    const blockedNoAfter = await request(app)
+      .put(`/api/work-entries/${entry._id}`)
+      .set('Authorization', `Bearer ${tlToken}`)
+      .send({
+        entryStage: 'COMPLETED',
+        actualFromChainageM: 191700,
+        actualToChainageM: 191850,
+        actualWidthM: 3.5,
+        actualAchievedQty: 525,
+      });
+    expect(blockedNoAfter.status).toBe(422);
+    expect(blockedNoAfter.body.code).toBe('AFTER_WORK_PHOTO_REQUIRED');
+
+    // Live camera AFTER photo upload with verified CSV alignment -> both stages verified
+    const liveAfter = await request(app)
+      .post(`/api/work-entries/${entry._id}/photos`)
+      .set('Authorization', `Bearer ${tlToken}`)
+      .field('photoType', 'AFTER')
+      .field('captureSource', 'LIVE_CAMERA')
+      .field('evidenceCategory', 'Surface Condition')
+      .field('latitude', String(workPt.lat))
+      .field('longitude', String(workPt.lon))
+      .field('accuracyM', '12')
+      .attach('photos', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 8]), 'after_live.jpg');
+    expect(liveAfter.status).toBe(201);
+    expect(liveAfter.body.data.verificationStatus.isVerified).toBe(true);
 
     // Evening partial actual submission (150m * 3.5m = 525 Sqmt out of 700 planned -> 175 pending)
     const actualRes = await request(app)
@@ -360,6 +406,54 @@ describe('BFHL Team Lead Field Portal - Backend Integration Suite', () => {
     expect(planRes.status).toBe(201);
     const bcEntry = planRes.body.data.entry;
     expect(bcEntry.plannedQty).toBe(94.5); // 450 * 7 * 0.03 = 94.5 Cum
+
+    // Upload verified BEFORE & AFTER live camera photos for 192+000 -> 192+450
+    const pts = loadBfhlAlignmentPoints(process.env.BFHL_ALIGNMENT_FILE_PATH, { allowDefaultCsvInTest: true })!;
+    const bcPt = getCoordinatesAtChainage(192200, pts)!;
+    await WorkPhoto.create([
+      {
+        workEntryId: bcEntry._id,
+        photoType: 'BEFORE',
+        uploadStatus: 'UPLOADED',
+        storageProvider: 'LOCAL',
+        storageKey: 'bc_before.jpg',
+        url: `/api/work-entries/${bcEntry._id}/photos/file/bc_before.jpg`,
+        gpsLocation: { latitude: bcPt.lat, longitude: bcPt.lon, accuracyM: 12 },
+        gpsVerification: {
+          enteredFromChainageM: 192000,
+          enteredToChainageM: 192450,
+          matchedChainageM: 192200,
+          matchedChainageText: '192+200',
+          workRangeText: '192+000 – 192+450',
+          distanceFromAlignmentM: 0,
+          verificationResult: 'VERIFIED',
+          verifiedAt: new Date(),
+          captureSource: 'LIVE_CAMERA',
+        },
+        uploadedById: bcEntry.teamLeadId,
+      },
+      {
+        workEntryId: bcEntry._id,
+        photoType: 'AFTER',
+        uploadStatus: 'UPLOADED',
+        storageProvider: 'LOCAL',
+        storageKey: 'bc_after.jpg',
+        url: `/api/work-entries/${bcEntry._id}/photos/file/bc_after.jpg`,
+        gpsLocation: { latitude: bcPt.lat, longitude: bcPt.lon, accuracyM: 12 },
+        gpsVerification: {
+          enteredFromChainageM: 192000,
+          enteredToChainageM: 192450,
+          matchedChainageM: 192200,
+          matchedChainageText: '192+200',
+          workRangeText: '192+000 – 192+450',
+          distanceFromAlignmentM: 0,
+          verificationResult: 'VERIFIED',
+          verifiedAt: new Date(),
+          captureSource: 'LIVE_CAMERA',
+        },
+        uploadedById: bcEntry.teamLeadId,
+      },
+    ]);
 
     // Attempt Evening Actual before checklist -> blocked with 422 CHECKLIST_REQUIRED
     const blockedActual = await request(app)

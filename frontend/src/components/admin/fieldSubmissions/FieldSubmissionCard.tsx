@@ -171,12 +171,16 @@ export const FieldSubmissionCard: React.FC<FieldSubmissionCardProps> = ({
                         className={`px-1.5 py-0.5 rounded font-bold border ${
                           gpsRes === 'VERIFIED'
                             ? 'bg-emerald-500/15 border-emerald-500/35 text-[#00E599]'
+                            : gpsRes === 'OUT_OF_RANGE_TESTING_ONLY'
+                            ? 'bg-orange-500/15 border-orange-500/35 text-orange-300'
                             : gpsRes === 'REJECTED'
                             ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
                             : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
                         }`}
                       >
-                        {gpsRes || 'PENDING_ALIGNMENT'}
+                        {gpsRes === 'OUT_OF_RANGE_TESTING_ONLY'
+                          ? 'OUT_OF_RANGE – TESTING ONLY'
+                          : gpsRes || 'PENDING_ALIGNMENT'}
                       </span>
                     </div>
 
@@ -269,11 +273,22 @@ export const FieldSubmissionCard: React.FC<FieldSubmissionCardProps> = ({
             <h3 className="text-sm sm:text-base font-black text-white truncate">
               {s.activityShortName}
             </h3>
-            <span className="inline-flex items-center gap-1 text-xs text-slate-300">
-              <User className="w-3.5 h-3.5 text-cyan-300" />
-              <strong>{s.teamLeadName}</strong>
-              <span className="font-mono text-[11px] text-slate-400">@{s.teamLeadUsername}</span>
-            </span>
+            {s.source === 'EXCEL_IMPORT' ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-[10px] font-mono font-bold text-cyan-200">
+                Excel DPR Import
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs text-slate-300">
+                <User className="w-3.5 h-3.5 text-cyan-300" />
+                <strong>{s.teamLeadName}</strong>
+                <span className="font-mono text-[11px] text-slate-400">@{s.teamLeadUsername}</span>
+              </span>
+            )}
+            {s.thicknessMm != null && (
+              <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-mono text-slate-300">
+                Thickness: {s.thicknessMm} mm
+              </span>
+            )}
           </div>
 
           {/* Status Indicators */}
@@ -284,6 +299,8 @@ export const FieldSubmissionCard: React.FC<FieldSubmissionCardProps> = ({
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${
                 s.gpsStatus === 'VERIFIED'
                   ? 'bg-emerald-500/15 border-emerald-500/35 text-[#00E599]'
+                  : s.gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY'
+                  ? 'bg-orange-500/15 border-orange-500/35 text-orange-300'
                   : s.gpsStatus === 'REJECTED'
                   ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
                   : s.gpsStatus === 'PENDING_ALIGNMENT'
@@ -292,7 +309,10 @@ export const FieldSubmissionCard: React.FC<FieldSubmissionCardProps> = ({
               }`}
             >
               <LocateFixed className="w-3 h-3" />
-              GPS: {s.gpsStatus}
+              GPS:{' '}
+              {s.gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY'
+                ? 'OUT_OF_RANGE – TESTING ONLY'
+                : s.gpsStatus}
             </span>
             {renderChecklistBadge()}
           </div>

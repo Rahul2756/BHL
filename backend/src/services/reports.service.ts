@@ -234,10 +234,20 @@ export class ReportsService {
       else pendingPhotoEntries += 1;
 
       const uploadedAll = [...afterPhotos, ...beforePhotos];
-      let gpsStatus: 'VERIFIED' | 'PENDING_ALIGNMENT' | 'REJECTED' | 'UNAVAILABLE' =
-        'UNAVAILABLE';
+      let gpsStatus:
+        | 'VERIFIED'
+        | 'PENDING_ALIGNMENT'
+        | 'REJECTED'
+        | 'OUT_OF_RANGE_TESTING_ONLY'
+        | 'UNAVAILABLE' = 'UNAVAILABLE';
       if (uploadedAll.some((p) => p.gpsVerification?.verificationResult === 'REJECTED')) {
         gpsStatus = 'REJECTED';
+      } else if (
+        uploadedAll.some(
+          (p) => p.gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+        )
+      ) {
+        gpsStatus = 'OUT_OF_RANGE_TESTING_ONLY';
       } else if (uploadedAll.some((p) => p.gpsVerification?.verificationResult === 'VERIFIED')) {
         gpsStatus = 'VERIFIED';
       } else if (
@@ -373,11 +383,17 @@ export class ReportsService {
         actualRemarks: e.actualRemarks || '',
         remarks: e.remarks || '',
         status: e.status,
+        source: e.source || 'TEAM_LEAD_INPUT',
+        dprActivityLabel: e.dprActivityLabel || null,
+        thicknessMm: e.thicknessMm ?? null,
         teamLead: {
           _id: String(e.teamLeadId),
-          fullName: tl?.fullName || 'Unknown Team Lead',
-          username: tl?.username || '',
-          email: tl?.email || '',
+          fullName:
+            e.source === 'EXCEL_IMPORT'
+              ? e.sourceTeamLeadLabel || 'Excel DPR Import'
+              : tl?.fullName || 'Unknown Team Lead',
+          username: e.source === 'EXCEL_IMPORT' ? 'excel.import' : tl?.username || '',
+          email: e.source === 'EXCEL_IMPORT' ? '' : tl?.email || '',
         },
         beforePhotos,
         afterPhotos,
@@ -667,7 +683,7 @@ export class ReportsService {
       for (const p of [...beforePhotos, ...afterPhotos]) {
         const res = p.gpsVerification?.verificationResult;
         if (res === 'VERIFIED') gpsVerifiedPhotos += 1;
-        else if (res === 'REJECTED') gpsRejectedPhotos += 1;
+        else if (res === 'REJECTED' || res === 'OUT_OF_RANGE_TESTING_ONLY') gpsRejectedPhotos += 1;
         else gpsPendingPhotos += 1;
 
         evidenceGallery.push({
@@ -697,10 +713,20 @@ export class ReportsService {
       if (photoComplianceStatus === 'VERIFIED') verifiedPhotoEntries += 1;
 
       const uploadedAll = [...afterPhotos, ...beforePhotos];
-      let gpsStatus: 'VERIFIED' | 'PENDING_ALIGNMENT' | 'REJECTED' | 'UNAVAILABLE' =
-        'UNAVAILABLE';
+      let gpsStatus:
+        | 'VERIFIED'
+        | 'PENDING_ALIGNMENT'
+        | 'REJECTED'
+        | 'OUT_OF_RANGE_TESTING_ONLY'
+        | 'UNAVAILABLE' = 'UNAVAILABLE';
       if (uploadedAll.some((p) => p.gpsVerification?.verificationResult === 'REJECTED')) {
         gpsStatus = 'REJECTED';
+      } else if (
+        uploadedAll.some(
+          (p) => p.gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+        )
+      ) {
+        gpsStatus = 'OUT_OF_RANGE_TESTING_ONLY';
       } else if (uploadedAll.some((p) => p.gpsVerification?.verificationResult === 'VERIFIED')) {
         gpsStatus = 'VERIFIED';
       } else if (
@@ -764,7 +790,13 @@ export class ReportsService {
         balanceQty,
         completionPct,
         status: e.status,
-        teamLeadName: tl?.fullName || 'Unknown Team Lead',
+        source: e.source || 'TEAM_LEAD_INPUT',
+        dprActivityLabel: e.dprActivityLabel || null,
+        thicknessMm: e.thicknessMm ?? null,
+        teamLeadName:
+          e.source === 'EXCEL_IMPORT'
+            ? e.sourceTeamLeadLabel || 'Excel DPR Import'
+            : tl?.fullName || 'Unknown Team Lead',
         photoComplianceStatus,
         beforePhotoCount: beforePhotos.length,
         afterPhotoCount: afterPhotos.length,

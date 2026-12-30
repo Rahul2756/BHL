@@ -372,7 +372,7 @@ export const BoqBaselineSection: React.FC<BoqBaselineSectionProps> = ({
                   Miscellaneous Activities ({miscActivities.length})
                 </span>
                 <span className="font-mono text-[11px] text-slate-400">
-                  Shoulders, Drainage, Additional Materials &amp; Median PCC
+                  Shoulders, Shoulder Drainage, Additional Materials &amp; Median PCC
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

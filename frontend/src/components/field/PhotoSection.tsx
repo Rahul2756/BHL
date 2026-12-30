@@ -14,7 +14,6 @@ import {
   SwitchCamera,
   X,
   Image as ImageIcon,
-  FileWarning,
   ShieldAlert,
 } from 'lucide-react';
 
@@ -26,6 +25,34 @@ export interface StageVerificationStatus {
   unavailableReason: string | null;
 }
 
+interface GpsDiagnosticState {
+  uiStatus: string;
+  isOk: boolean;
+  message: string;
+  latitude?: number;
+  longitude?: number;
+  accuracyM?: number | null;
+  matchedChainageText?: string | null;
+  nearestHighwayChainageText?: string | null;
+  distanceM?: number | null;
+  alignmentDistanceM?: number | null;
+  detectedChainageText?: string | null;
+  chainageDifferenceM?: number | null;
+  chainageDifferenceDirection?: 'INSIDE_STRETCH' | 'BEFORE_START' | 'AFTER_END' | null;
+  stretchDistanceM?: number | null;
+  belongsToAssignedAlignment?: boolean | null;
+  withinSelectedStretch?: boolean | null;
+  rejectionReason?: string | null;
+  workRangeText?: string | null;
+}
+
+function formatMetricDistanceM(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'Unavailable';
+  const rounded = Math.round(value * 10) / 10;
+  if (rounded > 0 && rounded < 1) return `${rounded.toFixed(1)} m`;
+  return `${Math.round(rounded)} m`;
+}
+
 interface PhotoSectionProps {
   stage: 'BEFORE' | 'AFTER';
   entryId: string;
@@ -33,6 +60,8 @@ interface PhotoSectionProps {
   workFromChainageM: number | null;
   workToChainageM: number | null;
   alignmentAvailable: boolean;
+  alignmentMinChainageM?: number | null;
+  alignmentMaxChainageM?: number | null;
   maxDistanceM: number;
   maxAccuracyM: number;
   photos: WorkPhoto[];
@@ -44,7 +73,9 @@ interface PhotoSectionProps {
 function getFreshGpsPosition(): Promise<{ latitude: number; longitude: number; accuracyM: number }> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('GPS location is not supported by this device/browser.'));
+      const err = new Error('GPS PERMISSION DENIED: Location services are not supported by this browser/device.');
+      (err as any).uiStatus = 'GPS PERMISSION DENIED';
+      reject(err);
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -56,15 +87,23 @@ function getFreshGpsPosition(): Promise<{ latitude: number; longitude: number; a
         }),
       (geoErr) => {
         if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          reject(
-            new Error(
-              'Location permission denied. Enable precise location access in browser settings and capture again.'
-            )
+          const err = new Error(
+            'GPS PERMISSION DENIED: Location access was denied. Enable precise location permission in browser settings and capture again.'
           );
+          (err as any).uiStatus = 'GPS PERMISSION DENIED';
+          reject(err);
         } else if (geoErr.code === geoErr.TIMEOUT) {
-          reject(new Error('GPS location timed out. Move to open sky and try again.'));
+          const err = new Error(
+            'GPS ACCURACY TOO LOW: GPS signal timed out. Move outdoors under open sky and try again.'
+          );
+          (err as any).uiStatus = 'GPS ACCURACY TOO LOW';
+          reject(err);
         } else {
-          reject(new Error('GPS signal unavailable. Please step outdoors and retry.'));
+          const err = new Error(
+            'GPS PERMISSION DENIED: GPS signal unavailable. Enable location services and retry outdoors.'
+          );
+          (err as any).uiStatus = 'GPS PERMISSION DENIED';
+          reject(err);
         }
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
@@ -79,6 +118,8 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
   workFromChainageM,
   workToChainageM,
   alignmentAvailable,
+  alignmentMinChainageM = null,
+  alignmentMaxChainageM = null,
   maxDistanceM,
   maxAccuracyM,
   photos,
@@ -101,11 +142,7 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const [showUnavailableForm, setShowUnavailableForm] = useState(false);
-  const [unavailableReason, setUnavailableReason] = useState(verification.unavailableReason || '');
-  const [unavailableNotes, setUnavailableNotes] = useState('');
-  const [isSubmittingReason, setIsSubmittingReason] = useState(false);
+  const [gpsDiagnostic, setGpsDiagnostic] = useState<GpsDiagnosticState | null>(null);
 
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
@@ -147,7 +184,10 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
       setIsCameraReady(false);
 
       if (!navigator?.mediaDevices?.getUserMedia) {
-        setErrorMsg('Live camera API unavailable. Use HTTPS or localhost in a supported browser.');
+        const msg =
+          'CAMERA ACCESS DENIED: Live camera API is unavailable. Use HTTPS or localhost in a supported browser.';
+        setErrorMsg(msg);
+        setGpsDiagnostic({ uiStatus: 'CAMERA ACCESS DENIED', isOk: false, message: msg });
         return false;
       }
 
@@ -169,7 +209,15 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
       }
 
       if (!stream) {
-        setErrorMsg(lastErr?.message || 'Unable to start live camera. Check permissions.');
+        const isDenied =
+          lastErr?.name === 'NotAllowedError' ||
+          lastErr?.name === 'PermissionDeniedError' ||
+          /denied|permission/i.test(lastErr?.message || '');
+        const msg = isDenied
+          ? 'CAMERA ACCESS DENIED: Live camera permission was denied. Allow camera access in browser/device settings to capture work evidence.'
+          : lastErr?.message || 'CAMERA ACCESS DENIED: Unable to access live camera.';
+        setErrorMsg(msg);
+        setGpsDiagnostic({ uiStatus: 'CAMERA ACCESS DENIED', isOk: false, message: msg });
         return false;
       }
 
@@ -226,6 +274,7 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
 
     setErrorMsg(null);
     setSuccessMsg(null);
+    setGpsDiagnostic(null);
     setIsCapturing(true);
 
     try {
@@ -245,8 +294,39 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
         );
       });
 
-      setCapturePhaseLabel('Acquiring live GPS coordinates & timestamp...');
+      setCapturePhaseLabel('Acquiring live GPS coordinates & accuracy...');
       const coords = await getFreshGpsPosition();
+
+      const fromM = Math.min(workFromChainageM!, workToChainageM!);
+      const toM = Math.max(workFromChainageM!, workToChainageM!);
+
+      // Pre-validate strict 150 m accuracy before saving any entry
+      if (!Number.isFinite(coords.accuracyM) || coords.accuracyM > maxAccuracyM) {
+        const msg = `GPS ACCURACY TOO LOW: Current accuracy (±${Math.round(coords.accuracyM)} m) exceeds maximum allowed ±${maxAccuracyM} m. Move outdoors and recapture.`;
+        setGpsDiagnostic({
+          uiStatus: 'GPS ACCURACY TOO LOW',
+          isOk: false,
+          message: msg,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracyM: coords.accuracyM,
+          workRangeText: workRangeDisplay,
+        });
+        throw new Error(msg);
+      }
+
+      // Pre-validate GPS against CSV alignment before saving or uploading
+      setCapturePhaseLabel('Verifying GPS against BFHL alignment CSV...');
+      await apiFetch('/api/work-entries/verify-gps', {
+        method: 'POST',
+        body: JSON.stringify({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracyM: coords.accuracyM,
+          fromChainageM: fromM,
+          toChainageM: toM,
+        }),
+      });
 
       setCapturePhaseLabel('Saving work entry & uploading live photo...');
       let targetEntryId = entryId;
@@ -265,6 +345,8 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
       formData.append('latitude', String(coords.latitude));
       formData.append('longitude', String(coords.longitude));
       formData.append('accuracyM', String(coords.accuracyM));
+      formData.append('fromChainageM', String(fromM));
+      formData.append('toChainageM', String(toM));
       formData.append('evidenceCategory', selectedCategory);
       if (selectedCategory === 'Other' && otherDescription.trim()) {
         formData.append('evidenceDescription', otherDescription.trim());
@@ -279,17 +361,75 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
       const uploaded = res?.data?.photos?.[0];
       stopCameraStream();
       setIsCameraOpen(false);
-      if (uploaded?.gpsVerification?.verificationResult === 'VERIFIED') {
-        setSuccessMsg(
-          `Location Verified (${uploaded.gpsVerification.distanceFromAlignmentM} m from Ch. ${uploaded.gpsVerification.matchedChainageText}).`
-        );
-      } else {
-        setSuccessMsg(
-          `Photo captured with GPS (${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}, ±${Math.round(coords.accuracyM)} m). BFHL alignment verification pending.`
-        );
-      }
+      const gv = uploaded?.gpsVerification;
+      const dist = gv?.alignmentDistanceM ?? gv?.distanceFromAlignmentM;
+      const matched = gv?.detectedChainageText || gv?.matchedChainageText;
+      const chDiffM = gv?.chainageDifferenceM ?? 0;
+      const chDiffDir = gv?.chainageDifferenceDirection || 'INSIDE_STRETCH';
+      setGpsDiagnostic({
+        uiStatus: 'GPS VERIFIED',
+        isOk: true,
+        message:
+          gv?.verificationNote ||
+          `GPS VERIFIED: ${formatMetricDistanceM(dist)} from road alignment at Ch. ${matched || '—'}.`,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracyM: coords.accuracyM,
+        matchedChainageText: matched || null,
+        distanceM: dist ?? null,
+        alignmentDistanceM: dist ?? null,
+        detectedChainageText: matched || null,
+        chainageDifferenceM: chDiffM,
+        chainageDifferenceDirection: chDiffDir,
+        stretchDistanceM: gv?.stretchDistanceM ?? dist ?? null,
+        belongsToAssignedAlignment: gv?.belongsToAssignedAlignment ?? true,
+        withinSelectedStretch: gv?.withinSelectedStretch ?? true,
+        rejectionReason: null,
+        workRangeText: gv?.workRangeText || workRangeDisplay,
+      });
+      setSuccessMsg(
+        `GPS VERIFIED: Photo captured (${formatMetricDistanceM(dist)} from road alignment at Ch. ${matched || '—'}).`
+      );
       onPhotosUpdated(targetEntryId);
     } catch (err: any) {
+      const v = err?.data?.verification;
+      if (v) {
+        setGpsDiagnostic({
+          uiStatus:
+            v.uiStatus ||
+            (v.status === 'REJECTED_OUTSIDE_RANGE'
+              ? 'OUTSIDE WORK LOCATION'
+              : v.status === 'ALIGNMENT_UNAVAILABLE'
+              ? 'GPS ALIGNMENT NOT AVAILABLE'
+              : v.status === 'GPS_UNCERTAIN'
+              ? 'GPS ACCURACY TOO LOW'
+              : 'OUTSIDE WORK LOCATION'),
+          isOk: false,
+          message: err?.message || v.message,
+          latitude: v.latitude,
+          longitude: v.longitude,
+          accuracyM: v.accuracyM,
+          matchedChainageText: v.matchedChainageText,
+          nearestHighwayChainageText: v.nearestHighwayChainageText,
+          distanceM: v.alignmentDistanceM ?? v.distanceM,
+          alignmentDistanceM: v.alignmentDistanceM ?? v.distanceM,
+          detectedChainageText: v.detectedChainageText ?? v.nearestHighwayChainageText ?? v.matchedChainageText,
+          chainageDifferenceM: v.chainageDifferenceM ?? null,
+          chainageDifferenceDirection: v.chainageDifferenceDirection ?? null,
+          stretchDistanceM: v.stretchDistanceM ?? null,
+          belongsToAssignedAlignment: v.belongsToAssignedAlignment ?? null,
+          withinSelectedStretch: v.withinSelectedStretch ?? null,
+          rejectionReason: v.rejectionReason ?? err?.message ?? null,
+          workRangeText: v.workRangeText || workRangeDisplay,
+        });
+      } else if (err?.uiStatus) {
+        setGpsDiagnostic({
+          uiStatus: err.uiStatus,
+          isOk: false,
+          message: err.message,
+          workRangeText: workRangeDisplay,
+        });
+      }
       setErrorMsg(err?.message || 'Failed to capture or upload live photo.');
     } finally {
       setIsCapturing(false);
@@ -297,44 +437,12 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
     }
   };
 
-  const handleSubmitUnavailableReason = async () => {
-    setErrorMsg(null);
-    if (unavailableReason.trim().length < 3) {
-      setErrorMsg('Please enter an official reason (at least 3 characters).');
-      return;
-    }
-
-    setIsSubmittingReason(true);
-    try {
-      let targetEntryId = entryId;
-      if (!targetEntryId && onEnsureEntryId) {
-        const ensured = await onEnsureEntryId();
-        if (ensured) targetEntryId = ensured;
-      }
-      if (!targetEntryId) {
-        throw new Error('Complete required work entry details before saving unavailable reason.');
-      }
-
-      await apiFetch(`/api/work-entries/${targetEntryId}/photos/unavailable`, {
-        method: 'POST',
-        body: JSON.stringify({
-          photoType: stage,
-          reason: unavailableReason.trim(),
-          notes: unavailableNotes.trim(),
-        }),
-      });
-      setShowUnavailableForm(false);
-      setSuccessMsg('Photo unavailable reason recorded.');
-      onPhotosUpdated(targetEntryId);
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to save unavailable reason.');
-    } finally {
-      setIsSubmittingReason(false);
-    }
-  };
-
   const stagePhotos = photos.filter(
-    (p) => p.photoType === stage && p.uploadStatus === 'UPLOADED' && p.url
+    (p) =>
+      p.photoType === stage &&
+      p.uploadStatus === 'UPLOADED' &&
+      p.gpsVerification?.verificationResult === 'VERIFIED' &&
+      p.url
   );
   const workRangeDisplay =
     workFromChainageM && workToChainageM
@@ -342,6 +450,20 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
           Math.max(workFromChainageM, workToChainageM)
         )}`
       : null;
+
+  const isOutsideCsvAlignment = Boolean(
+    workFromChainageM &&
+      workToChainageM &&
+      workToChainageM > workFromChainageM &&
+      (!alignmentAvailable ||
+        (typeof alignmentMinChainageM === 'number' &&
+          Math.min(workFromChainageM, workToChainageM) < alignmentMinChainageM) ||
+        (typeof alignmentMaxChainageM === 'number' &&
+          Math.max(workFromChainageM, workToChainageM) > alignmentMaxChainageM))
+  );
+
+  const requiredLabel =
+    stage === 'BEFORE' ? 'BEFORE WORK PHOTO REQUIRED' : 'AFTER WORK PHOTO REQUIRED';
 
   return (
     <div className="rounded-xl border border-slate-700/70 bg-slate-900/60 p-4 space-y-3">
@@ -352,16 +474,20 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">
             {stage === 'BEFORE' ? 'Before Work Live Photos' : 'After Work Live Photos'}
           </h4>
-          {verification.hasUploadedPhotos && (
+          {verification.isSatisfied ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
               <CheckCircle2 className="w-3 h-3" />
-              {verification.uploadedCount} Captured
+              GPS VERIFIED ({stagePhotos.length})
             </span>
-          )}
-          {!verification.hasUploadedPhotos && verification.hasUnavailableReason && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-              <FileWarning className="w-3 h-3" />
-              Reason Recorded
+          ) : isOutsideCsvAlignment ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 border border-rose-500/35 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
+              <ShieldAlert className="w-3 h-3" />
+              GPS ALIGNMENT NOT AVAILABLE
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+              <AlertCircle className="w-3 h-3" />
+              {requiredLabel}
             </span>
           )}
         </div>
@@ -370,20 +496,33 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
           <MapPin className="w-3 h-3 text-cyan-400" />
           <span>
             {workRangeDisplay
-              ? `Assigned Chainage: ${workRangeDisplay} (${alignmentAvailable ? `±${maxDistanceM} m GPS check` : `GPS accuracy ≤ ±${maxAccuracyM} m`})`
+              ? `Selected Chainage: ${workRangeDisplay} (${
+                  isOutsideCsvAlignment
+                    ? 'GPS ALIGNMENT NOT AVAILABLE'
+                    : `Strict ≤${maxDistanceM} m, Accuracy ≤${maxAccuracyM} m`
+                })`
               : 'Enter From & To Chainage to enable GPS check'}
           </span>
         </div>
       </div>
 
-      {/* Camera-Only Policy Notice */}
-      <div className="rounded-lg bg-slate-800/70 border border-slate-700/60 px-3 py-2 text-[11px] text-slate-300">
-        Live site camera capture only — gallery/file uploads are disabled. Captures device GPS,
-        accuracy, and timestamp.
-        {!alignmentAvailable && (
-          <span className="text-amber-300 ml-1">
-            (BFHL alignment file pending — photos record real GPS as Alignment Pending.)
-          </span>
+      {/* Camera-Only Strict Policy Notice */}
+      <div className="rounded-lg bg-slate-800/70 border border-slate-700/60 px-3 py-2 text-[11px] text-slate-300 space-y-1">
+        <div>
+          Strict Live Camera Only — gallery/file uploads and camera bypasses are disabled. Captures
+          device GPS coordinates, accuracy (≤{maxAccuracyM} m), and timestamp, and verifies within{' '}
+          {maxDistanceM} m of the selected BFHL CSV road alignment.
+        </div>
+        {isOutsideCsvAlignment && (
+          <div className="text-rose-300 font-semibold">
+            GPS ALIGNMENT NOT AVAILABLE: CSV alignment covers{' '}
+            {alignmentMinChainageM && alignmentMaxChainageM
+              ? `Ch. ${formatChainagePlus(alignmentMinChainageM)} to Ch. ${formatChainagePlus(
+                  alignmentMaxChainageM
+                )}`
+              : 'the configured BFHL survey stretch'}
+            . Coordinates are never guessed or extrapolated, and unverified photos cannot be accepted.
+          </div>
         )}
       </div>
 
@@ -427,92 +566,124 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
         )}
       </div>
 
-      {/* Action Buttons */}
+      {/* Action Buttons — Live Camera Only */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <button
           type="button"
           onClick={handleOpenCamera}
-          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
+          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2.5 sm:py-2 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
         >
           <Camera className="w-4 h-4" />
           <span>Open Camera</span>
         </button>
-
-        {!verification.hasUploadedPhotos && (
-          <button
-            type="button"
-            onClick={() => {
-              setShowUnavailableForm((prev) => !prev);
-              setErrorMsg(null);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-2 text-xs font-medium text-amber-300 transition-colors cursor-pointer"
-          >
-            <FileWarning className="w-3.5 h-3.5" />
-            <span>{verification.hasUnavailableReason ? 'Update Unavailable Reason' : 'Unable to take photos'}</span>
-          </button>
-        )}
       </div>
 
-      {successMsg && (
+      {gpsDiagnostic && !isCameraOpen && (
+        <div
+          className={`rounded-lg border p-3 text-xs space-y-2 ${
+            gpsDiagnostic.isOk
+              ? 'border-emerald-500/40 bg-emerald-950/35 text-emerald-100'
+              : 'border-rose-500/45 bg-rose-950/40 text-rose-100'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-bold font-mono text-[11px]">
+              {gpsDiagnostic.isOk ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : (
+                <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+              )}
+              <span>{gpsDiagnostic.uiStatus}</span>
+            </span>
+            {gpsDiagnostic.workRangeText && (
+              <span className="font-mono text-[10px] text-slate-300">
+                Chainage: {gpsDiagnostic.workRangeText}
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] leading-relaxed">{gpsDiagnostic.message}</p>
+          {(typeof gpsDiagnostic.latitude === 'number' ||
+            typeof gpsDiagnostic.alignmentDistanceM === 'number' ||
+            typeof gpsDiagnostic.distanceM === 'number') && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1.5 border-t border-white/10 font-mono text-[10px]">
+              <div>
+                <span className="text-slate-400 block">Captured GPS (Lat, Lon)</span>
+                <span>
+                  {typeof gpsDiagnostic.latitude === 'number' &&
+                  typeof gpsDiagnostic.longitude === 'number'
+                    ? `${gpsDiagnostic.latitude.toFixed(6)}, ${gpsDiagnostic.longitude.toFixed(6)}`
+                    : '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">GPS Accuracy</span>
+                <span>
+                  {typeof gpsDiagnostic.accuracyM === 'number'
+                    ? `±${Math.round(gpsDiagnostic.accuracyM)} m (max ±${maxAccuracyM} m)`
+                    : '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Nearest Alignment Chainage</span>
+                <span>
+                  {gpsDiagnostic.detectedChainageText ||
+                  gpsDiagnostic.nearestHighwayChainageText ||
+                  gpsDiagnostic.matchedChainageText
+                    ? `Ch. ${
+                        gpsDiagnostic.detectedChainageText ||
+                        gpsDiagnostic.nearestHighwayChainageText ||
+                        gpsDiagnostic.matchedChainageText
+                      }`
+                    : 'Unavailable'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Road Alignment Distance</span>
+                <span>
+                  {formatMetricDistanceM(gpsDiagnostic.alignmentDistanceM ?? gpsDiagnostic.distanceM)}
+                  {typeof gpsDiagnostic.alignmentDistanceM === 'number' ? ` (max ${maxDistanceM} m)` : ''}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Stretch Difference</span>
+                <span>
+                  {typeof gpsDiagnostic.chainageDifferenceM === 'number'
+                    ? gpsDiagnostic.chainageDifferenceDirection === 'INSIDE_STRETCH'
+                      ? '0 m (Inside Stretch)'
+                      : `${Math.round(gpsDiagnostic.chainageDifferenceM)} m ${
+                          gpsDiagnostic.chainageDifferenceDirection === 'BEFORE_START'
+                            ? 'before start'
+                            : 'after end'
+                        }`
+                    : 'Unavailable'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Alignment Membership</span>
+                <span>
+                  {gpsDiagnostic.belongsToAssignedAlignment === true
+                    ? 'On BFHL Alignment'
+                    : gpsDiagnostic.belongsToAssignedAlignment === false
+                    ? 'Outside Alignment (>100 m)'
+                    : 'Unavailable'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {successMsg && !gpsDiagnostic && (
         <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/40 p-2.5 text-xs text-emerald-200 flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {errorMsg && !isCameraOpen && (
+      {errorMsg && !isCameraOpen && !gpsDiagnostic && (
         <div className="rounded-lg border border-rose-500/45 bg-rose-950/40 p-2.5 text-xs text-rose-200 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {verification.hasUnavailableReason && !verification.hasUploadedPhotos && !showUnavailableForm && (
-        <div className="rounded-lg border border-amber-500/35 bg-amber-950/30 p-2.5 text-xs text-amber-200">
-          <div className="font-semibold text-amber-300">Photos Unavailable Reason Saved:</div>
-          <div className="mt-0.5 text-[11px]">{verification.unavailableReason}</div>
-        </div>
-      )}
-
-      {showUnavailableForm && (
-        <div
-          className="rounded-lg border border-amber-500/35 bg-slate-950/70 p-3 space-y-2"
-        >
-          <label className="block text-[11px] font-semibold text-amber-300">
-            Official Reason Why {stage === 'BEFORE' ? 'Before' : 'After'} Photos Could Not Be Taken *
-          </label>
-          <input
-            type="text"
-            value={unavailableReason}
-            onChange={(e) => setUnavailableReason(e.target.value)}
-            placeholder="e.g. Heavy fog / low visibility / emergency safety restriction"
-            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
-          />
-          <input
-            type="text"
-            value={unavailableNotes}
-            onChange={(e) => setUnavailableNotes(e.target.value)}
-            placeholder="Optional supervisor notes..."
-            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
-          />
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleSubmitUnavailableReason}
-              disabled={isSubmittingReason}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
-            >
-              {isSubmittingReason && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Save Reason</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowUnavailableForm(false)}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       )}
 
@@ -568,18 +739,16 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
           ))}
         </div>
       ) : (
-        !verification.hasUnavailableReason && (
-          <div className="rounded-lg border border-dashed border-slate-700/70 bg-slate-950/40 py-4 px-3 text-center text-[11px] text-slate-400 flex items-center justify-center gap-2">
-            <ImageIcon className="w-4 h-4 text-slate-500" />
-            <span>No {stage.toLowerCase()} site photos captured yet.</span>
-          </div>
-        )
+        <div className="rounded-lg border border-dashed border-slate-700/70 bg-slate-950/40 py-4 px-3 text-center text-[11px] text-slate-400 flex items-center justify-center gap-2">
+          <ImageIcon className="w-4 h-4 text-slate-500" />
+          <span>{requiredLabel}: No verified {stage.toLowerCase()} live camera photos captured yet.</span>
+        </div>
       )}
 
       {/* Live Camera Modal */}
       {isCameraOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/90 backdrop-blur-sm p-3 sm:p-6">
-          <div className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/90 backdrop-blur-sm p-0 sm:p-6">
+          <div className="w-full max-w-2xl rounded-none sm:rounded-2xl border-0 sm:border sm:border-slate-700 bg-slate-900 shadow-2xl overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[92vh]">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/70">
               <div className="flex items-center gap-2">
                 <Camera className="w-4 h-4 text-emerald-400" />
@@ -630,7 +799,7 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-950/70 border-t border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 px-4 py-3 bg-slate-950/70 border-t border-slate-800">
               <button
                 type="button"
                 onClick={async () => {
@@ -639,7 +808,7 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
                   await startCameraStream(next);
                 }}
                 disabled={isCapturing}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-medium text-slate-200 cursor-pointer"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-medium text-slate-200 cursor-pointer"
               >
                 <SwitchCamera className="w-4 h-4" />
                 <span>Switch Camera ({facingMode === 'environment' ? 'Back' : 'Front'})</span>
@@ -653,7 +822,7 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
                     setIsCameraOpen(false);
                   }}
                   disabled={isCapturing}
-                  className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
+                  className="min-h-[42px] rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -661,7 +830,7 @@ export const PhotoSection: React.FC<PhotoSectionProps> = ({
                   type="button"
                   onClick={handleCaptureAndVerify}
                   disabled={!isCameraReady || isCapturing}
-                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow-md disabled:opacity-50 cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow-md disabled:opacity-50 cursor-pointer"
                 >
                   {isCapturing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
                   <span>Capture &amp; Record GPS</span>

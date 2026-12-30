@@ -39,6 +39,13 @@ export const VerifiedSubmissionsProofPanel: React.FC<VerifiedSubmissionsProofPan
         </span>
       );
     }
+    if (gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-orange-300 text-[10px] font-bold">
+          <AlertTriangle className="w-3 h-3" /> OUT_OF_RANGE – TESTING ONLY
+        </span>
+      );
+    }
     if (gpsStatus === 'REJECTED') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-300 text-[10px] font-bold">
@@ -105,6 +112,8 @@ export const VerifiedSubmissionsProofPanel: React.FC<VerifiedSubmissionsProofPan
             <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[#00E599] text-[10px] font-semibold">
               {entry.gpsStatus === 'PENDING_ALIGNMENT'
                 ? 'Uploaded (GPS Pending Alignment)'
+                : entry.gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY'
+                ? 'Uploaded (OUT_OF_RANGE – TESTING ONLY)'
                 : entry.gpsStatus === 'VERIFIED'
                 ? 'Proof & GPS Verified'
                 : 'Photo Captured'}

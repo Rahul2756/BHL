@@ -427,7 +427,7 @@ describe('BFHL Module 03 - Spatial Strip Chart & 2D GIS Alignment Suite', () => 
 
     // Priority check on e1: AFTER photo wins over BEFORE photo
     const millingCompleted = d.entries.find(
-      (e: any) => e.activityShortName === 'Milling1' && e.lane === 'F/L'
+      (e: any) => e.boqSNo === '1A' && e.lane === 'F/L'
     );
     expect(millingCompleted.realGpsMarker.source).toBe('AFTER_PHOTO');
     expect(millingCompleted.realGpsMarker.verificationResult).toBe('VERIFIED');

@@ -195,9 +195,23 @@ export const DailyAnalyticsView: React.FC<DailyAnalyticsViewProps> = ({
               <div className="inline-flex p-1 rounded-full bg-[#0A1320] border border-white/10 text-[11px] font-bold">
                 {(
                   [
-                    { key: 'ALL', label: 'All (24)' },
-                    { key: 'Main', label: 'Main (15)' },
-                    { key: 'Miscellaneous', label: 'Misc (9)' },
+                    {
+                      key: 'ALL',
+                      label: `All (${analytics?.activities?.length || 24})`,
+                    },
+                    {
+                      key: 'Main',
+                      label: `Main (${
+                        analytics?.activities?.filter((a) => a.activityType === 'Main').length || 16
+                      })`,
+                    },
+                    {
+                      key: 'Miscellaneous',
+                      label: `Misc (${
+                        analytics?.activities?.filter((a) => a.activityType === 'Miscellaneous')
+                          .length || 8
+                      })`,
+                    },
                   ] as const
                 ).map((t) => (
                   <button
@@ -314,7 +328,7 @@ export const DailyAnalyticsView: React.FC<DailyAnalyticsViewProps> = ({
                 </div>
                 <div>
                   <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                    LINEAR DISTANCE // METERS &amp; KM • Single Source of Truth: BFHL_BOQ01.xlsx (Excludes DIRECT_QTY MT)
+                    LINEAR DISTANCE // METERS &amp; KM • Single Source of Truth: UpdatedBOQ01..xlsx (Excludes DIRECT_QTY MT)
                   </div>
                   <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
                     PHYSICAL LINEAR HIGHWAY PROGRESS &amp; CHAINAGE METRICS

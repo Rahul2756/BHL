@@ -29,6 +29,17 @@ interface SpatialStripMapViewProps {
   };
   refreshNonce?: number;
   onSideQuickChange: (nextSide: string) => void;
+  onFiltersPatch?: (
+    patch: Partial<{
+      startDate: string;
+      endDate: string;
+      activityType: 'ALL' | ActivityTypeCategory;
+      activityId: string;
+      side: string;
+      teamLeadId: string;
+    }>
+  ) => void;
+  onResetFilters?: () => void;
 }
 
 type LayoutMode = 'SPLIT' | 'MAP' | 'STRIP';
@@ -54,6 +65,8 @@ export const SpatialStripMapView: React.FC<SpatialStripMapViewProps> = ({
   appliedFilters,
   refreshNonce = 0,
   onSideQuickChange,
+  onFiltersPatch,
+  onResetFilters,
 }) => {
   const { apiFetch } = useAuth();
   const [data, setData] = useState<SpatialAlignmentData | null>(null);
@@ -63,6 +76,9 @@ export const SpatialStripMapView: React.FC<SpatialStripMapViewProps> = ({
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('SPLIT');
   const [timelineMode, setTimelineMode] = useState<TimelineMode>('OVERALL');
   const [selectedDprDate, setSelectedDprDate] = useState<string>('');
+  const [playbackScope, setPlaybackScope] = useState<'CUMULATIVE' | 'SINGLE_DAY'>('CUMULATIVE');
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
 
   const [chainageInput, setChainageInput] = useState<string>('');
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
@@ -108,14 +124,17 @@ export const SpatialStripMapView: React.FC<SpatialStripMapViewProps> = ({
         setStripWindow({ startM: defaultStart, endM: defaultEnd });
 
         if (payload.availableWorkDates.length > 0) {
+          const sortedDates = Array.from(
+            new Set(payload.entries.map((e) => e.workDate))
+          ).sort();
+          const pool = sortedDates.length > 0 ? sortedDates : payload.availableWorkDates;
           setSelectedDprDate((prev) =>
-            prev && payload.availableWorkDates.includes(prev)
-              ? prev
-              : payload.availableWorkDates[payload.availableWorkDates.length - 1]
+            prev && pool.includes(prev) ? prev : pool[pool.length - 1]
           );
         } else {
           setSelectedDprDate('');
         }
+        setIsPlaying(false);
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to load BFHL spatial alignment & strip chart.');
@@ -128,13 +147,116 @@ export const SpatialStripMapView: React.FC<SpatialStripMapViewProps> = ({
     fetchSpatialData();
   }, [fetchSpatialData, refreshNonce]);
 
+  // Chronological playback dates strictly derived from active filtered non-deleted entries
+  const playbackDates = useMemo(() => {
+    if (!data) return [];
+    const fromEntries = Array.from(new Set(data.entries.map((e) => e.workDate))).sort();
+    return fromEntries;
+  }, [data]);
+
+  const daySpecificEntries = useMemo(() => {
+    if (!data || !selectedDprDate) return [];
+    return data.entries.filter((e) => e.workDate === selectedDprDate);
+  }, [data, selectedDprDate]);
+
   const visibleEntries = useMemo(() => {
     if (!data) return [];
     if (timelineMode === 'DAILY_DPR' && selectedDprDate) {
-      return data.entries.filter((e) => e.workDate === selectedDprDate);
+      return playbackScope === 'CUMULATIVE'
+        ? data.entries.filter((e) => e.workDate <= selectedDprDate)
+        : data.entries.filter((e) => e.workDate === selectedDprDate);
     }
     return data.entries;
-  }, [data, timelineMode, selectedDprDate]);
+  }, [data, timelineMode, selectedDprDate, playbackScope]);
+
+  // Helper to sync Highway Section Inspector & camera focus cleanly when moving to a date
+  const syncInspectorForDate = useCallback(
+    (targetDate: string) => {
+      if (!data || !targetDate) return;
+      const onDate = data.entries.filter((e) => e.workDate === targetDate);
+      if (onDate.length === 0) return;
+      const preferred = onDate.find((e) => e.isLinearApplicable && e.withinAlignmentCoverage) || onDate[0];
+      setSelection({
+        kind: 'ENTRY',
+        entry: preferred,
+        clusterEntries: onDate.length > 1 ? onDate : undefined,
+      });
+      if (preferred.isLinearApplicable && preferred.withinAlignmentCoverage) {
+        setFocusedChainageM(Math.round((preferred.fromChainageM + preferred.toChainageM) / 2));
+      }
+    },
+    [data]
+  );
+
+  // Automatic chronological playback timer (respects Play, Pause, Speed, Filters)
+  useEffect(() => {
+    if (!isPlaying || playbackDates.length === 0) return;
+    const intervalMs = Math.max(300, Math.round(1400 / playbackSpeed));
+    const timer = window.setInterval(() => {
+      setSelectedDprDate((prev) => {
+        const curIdx = playbackDates.indexOf(prev);
+        const nextIdx = curIdx + 1;
+        if (nextIdx >= playbackDates.length) {
+          setIsPlaying(false);
+          return prev || playbackDates[playbackDates.length - 1];
+        }
+        const nextDate = playbackDates[nextIdx];
+        syncInspectorForDate(nextDate);
+        return nextDate;
+      });
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [isPlaying, playbackSpeed, playbackDates, syncInspectorForDate]);
+
+  const handleTogglePlay = useCallback(() => {
+    if (playbackDates.length === 0) return;
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
+    }
+    const curIdx = playbackDates.indexOf(selectedDprDate);
+    let startDate = selectedDprDate;
+    if (timelineMode !== 'DAILY_DPR' || curIdx === -1 || curIdx >= playbackDates.length - 1) {
+      startDate = playbackDates[0];
+      setTimelineMode('DAILY_DPR');
+      setSelectedDprDate(startDate);
+    }
+    syncInspectorForDate(startDate);
+    setIsPlaying(true);
+  }, [isPlaying, playbackDates, selectedDprDate, timelineMode, syncInspectorForDate]);
+
+  const handleStepDate = useCallback(
+    (delta: -1 | 1) => {
+      if (playbackDates.length === 0) return;
+      setIsPlaying(false);
+      if (timelineMode !== 'DAILY_DPR') {
+        setTimelineMode('DAILY_DPR');
+        const target = delta > 0 ? playbackDates[0] : playbackDates[playbackDates.length - 1];
+        setSelectedDprDate(target);
+        syncInspectorForDate(target);
+        return;
+      }
+      const curIdx = playbackDates.indexOf(selectedDprDate);
+      const nextIdx = Math.max(0, Math.min(playbackDates.length - 1, (curIdx === -1 ? 0 : curIdx) + delta));
+      const nextDate = playbackDates[nextIdx];
+      setSelectedDprDate(nextDate);
+      syncInspectorForDate(nextDate);
+    },
+    [playbackDates, timelineMode, selectedDprDate, syncInspectorForDate]
+  );
+
+  const handleResetPlayback = useCallback(() => {
+    setIsPlaying(false);
+    setTimelineMode('OVERALL');
+    if (playbackDates.length > 0) {
+      setSelectedDprDate(playbackDates[playbackDates.length - 1]);
+    }
+    setSelection(null);
+    if (data?.alignmentCoverage.startChainageM !== null && data?.alignmentCoverage.startChainageM !== undefined) {
+      setFocusedChainageM(data.alignmentCoverage.startChainageM);
+    }
+  }, [playbackDates, data]);
 
   const jumpToChainageM = useCallback(
     (parsedM: number) => {
@@ -296,16 +418,20 @@ export const SpatialStripMapView: React.FC<SpatialStripMapViewProps> = ({
               <Calendar className="w-3.5 h-3.5" />
               DPR Date:
             </span>
-            {data.availableWorkDates.length === 0 ? (
+            {playbackDates.length === 0 ? (
               <span className="text-slate-400 font-mono">
                 No Daily Work Entries match current filters.
               </span>
             ) : (
-              data.availableWorkDates.map((d) => (
+              playbackDates.map((d) => (
                 <button
                   key={d}
                   type="button"
-                  onClick={() => setSelectedDprDate(d)}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setSelectedDprDate(d);
+                    syncInspectorForDate(d);
+                  }}
                   className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-bold cursor-pointer ${
                     selectedDprDate === d
                       ? 'bg-[#00E599] text-black'
@@ -361,17 +487,25 @@ export const SpatialStripMapView: React.FC<SpatialStripMapViewProps> = ({
         </div>
       ) : data ? (
         <div className="space-y-5">
-          {/* TOP MASTER PROGRESSION STRIP CHART (Full-Width Mirror Layout — Screenshots 1 & 2) */}
+          {/* TOP MASTER PROGRESSION STRIP CHART (Full-Width Redesigned Highway Grid) */}
           {(layoutMode === 'SPLIT' || layoutMode === 'STRIP') && (
             <BfhlStripChart
               activities={data.activities}
               workIntervals={data.workIntervals}
               entries={visibleEntries}
+              teamLeadsFilterOptions={data.teamLeadsFilterOptions}
               corridorStartM={data.project.corridor.startChainageM}
               corridorEndM={data.project.corridor.endChainageM}
               coverageStartM={data.alignmentCoverage.startChainageM}
               coverageEndM={data.alignmentCoverage.endChainageM}
-              sideFilter={appliedFilters.side}
+              appliedFilters={appliedFilters}
+              onFiltersPatch={
+                onFiltersPatch ||
+                ((patch) => {
+                  if (patch.side !== undefined) onSideQuickChange(patch.side);
+                })
+              }
+              onResetFilters={onResetFilters}
               viewRangeStartM={stripWindow.startM}
               viewRangeEndM={stripWindow.endM}
               focusedChainageM={focusedChainageM}
@@ -405,10 +539,31 @@ export const SpatialStripMapView: React.FC<SpatialStripMapViewProps> = ({
                   unalignedToM={data.alignmentCoverage.unalignedToM}
                   workIntervals={data.workIntervals}
                   entries={visibleEntries}
+                  daySpecificEntries={daySpecificEntries}
+                  availableWorkDates={playbackDates}
+                  selectedDprDate={selectedDprDate}
+                  onSelectedDprDateChange={(d) => {
+                    setIsPlaying(false);
+                    setSelectedDprDate(d);
+                    syncInspectorForDate(d);
+                  }}
+                  playbackScope={playbackScope}
+                  onPlaybackScopeChange={setPlaybackScope}
+                  isPlaying={isPlaying}
+                  onTogglePlay={handleTogglePlay}
+                  playbackSpeed={playbackSpeed}
+                  onPlaybackSpeedChange={setPlaybackSpeed}
+                  onPrevDay={() => handleStepDate(-1)}
+                  onNextDay={() => handleStepDate(1)}
+                  onResetPlayback={handleResetPlayback}
                   sideFilter={appliedFilters.side}
                   onSideQuickChange={onSideQuickChange}
                   timelineMode={timelineMode}
-                  onTimelineModeChange={setTimelineMode}
+                  onTimelineModeChange={(mode) => {
+                    if (mode === 'OVERALL') setIsPlaying(false);
+                    else if (selectedDprDate) syncInspectorForDate(selectedDprDate);
+                    setTimelineMode(mode);
+                  }}
                   chainageSearchInput={chainageInput}
                   onChainageSearchInputChange={setChainageInput}
                   onChainageSearchSubmit={handleChainageSearch}

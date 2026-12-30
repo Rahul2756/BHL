@@ -5,6 +5,7 @@ import {
   BfhlProject,
   DailyWorkEntry,
   PendingConfirmationItem,
+  RfiRecord,
   WorkEntryAuditLog,
   WorkPhoto,
 } from '../../types/bfhl';
@@ -13,6 +14,11 @@ import { DailyWorkEntryModal } from './DailyWorkEntryModal';
 import { DeleteConfirmationModal } from './DeleteConfirmationModal';
 import { PhotoLightboxModal } from './PhotoLightboxModal';
 import { PhotoGpsMetadataBadge } from './PhotoGpsMetadataBadge';
+import { RfiUploadModal } from './RfiUploadModal';
+import { RfiDocumentViewerModal } from './RfiDocumentViewerModal';
+import { RfiEditModal } from './RfiEditModal';
+import { RfiManagementPanel } from './RfiManagementPanel';
+import { COMPARISON_STATUS_META } from '../../utils/rfiComparison';
 import { AuthenticatedImage } from '../common/AuthenticatedImage';
 import {
   HardHat,
@@ -36,6 +42,9 @@ import {
   Search,
   History,
   Info,
+  Upload,
+  FileText,
+  Eye,
 } from 'lucide-react';
 
 interface TeamLeadPortalProps {
@@ -66,9 +75,19 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
   // Modal state
   const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
   const [entryToEdit, setEntryToEdit] = useState<DailyWorkEntry | null>(null);
+  const [prefillRfi, setPrefillRfi] = useState<RfiRecord | null>(null);
   const [modalInitialStep, setModalInitialStep] = useState<1 | 2 | undefined>(undefined);
   const [entryToDelete, setEntryToDelete] = useState<DailyWorkEntry | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  // RFI Integration & Register State
+  const [activeTab, setActiveTab] = useState<'SUBMISSIONS' | 'RFIS'>('SUBMISSIONS');
+  const [rfis, setRfis] = useState<RfiRecord[]>([]);
+  const [isLoadingRfis, setIsLoadingRfis] = useState(false);
+  const [isRfiUploadOpen, setIsRfiUploadOpen] = useState(false);
+  const [rfiTargetEntry, setRfiTargetEntry] = useState<DailyWorkEntry | null>(null);
+  const [viewerRfi, setViewerRfi] = useState<RfiRecord | null>(null);
+  const [editingRfi, setEditingRfi] = useState<RfiRecord | null>(null);
 
   // Expanded drawer details
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
@@ -118,6 +137,23 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
     fetchMyEntries();
   }, [fetchMyEntries]);
 
+  const fetchMyRfis = useCallback(async () => {
+    setIsLoadingRfis(true);
+    try {
+      const res = await apiFetch('/api/rfis?limit=100');
+      const fetched = Array.isArray(res.rfis) ? res.rfis : [];
+      setRfis(fetched);
+    } catch {
+      // Keep submissions flow independent
+    } finally {
+      setIsLoadingRfis(false);
+    }
+  }, [apiFetch]);
+
+  useEffect(() => {
+    fetchMyRfis();
+  }, [fetchMyRfis]);
+
   const loadExpandedDetails = useCallback(
     async (entryId: string, force = false) => {
       if (!force && entryPhotosMap[entryId]) return;
@@ -160,12 +196,21 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
 
   const handleOpenNewEntry = () => {
     setEntryToEdit(null);
+    setPrefillRfi(null);
+    setModalInitialStep(1);
+    setIsEntryModalOpen(true);
+  };
+
+  const handleContinueFromRfi = (rfi: RfiRecord) => {
+    setEntryToEdit(null);
+    setPrefillRfi(rfi);
     setModalInitialStep(1);
     setIsEntryModalOpen(true);
   };
 
   const handleOpenEdit = (entry: DailyWorkEntry, step?: 1 | 2) => {
     setEntryToEdit(entry);
+    setPrefillRfi(null);
     setModalInitialStep(step);
     setIsEntryModalOpen(true);
   };
@@ -173,6 +218,32 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
   const handleOpenDelete = (entry: DailyWorkEntry) => {
     setEntryToDelete(entry);
     setIsDeleteModalOpen(true);
+  };
+
+  const resolveLinkedRfiRecord = async (rfiId: string): Promise<RfiRecord | null> => {
+    const cached = rfis.find((r) => r._id === rfiId);
+    if (cached) return cached;
+    try {
+      const res = await apiFetch(`/api/rfis/${rfiId}`);
+      return res?.data || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleOpenUploadRfiForEntry = (entry: DailyWorkEntry) => {
+    setRfiTargetEntry(entry);
+    setIsRfiUploadOpen(true);
+  };
+
+  const handleViewLinkedRfi = async (rfiId: string) => {
+    const rec = await resolveLinkedRfiRecord(rfiId);
+    if (rec) setViewerRfi(rec);
+  };
+
+  const handleEditLinkedRfi = async (rfiId: string) => {
+    const rec = await resolveLinkedRfiRecord(rfiId);
+    if (rec) setEditingRfi(rec);
   };
 
   return (
@@ -245,27 +316,77 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto shrink-0">
             <button
               type="button"
-              onClick={fetchMyEntries}
-              disabled={isLoading}
-              className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-colors cursor-pointer"
-              title="Refresh submissions list"
+              onClick={() => {
+                fetchMyEntries();
+                fetchMyRfis();
+              }}
+              disabled={isLoading || isLoadingRfis}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-colors cursor-pointer shrink-0"
+              title="Refresh submissions & RFI list"
             >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-[#00E599]' : ''}`} />
+              <RefreshCw
+                className={`w-4 h-4 ${isLoading || isLoadingRfis ? 'animate-spin text-[#00E599]' : ''}`}
+              />
             </button>
 
             <button
               type="button"
               onClick={handleOpenNewEntry}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#00E599] to-[#00B377] hover:from-[#00F5A3] hover:to-[#00C583] text-black font-extrabold text-xs uppercase tracking-wider transition-all shadow-lg shadow-[#00E599]/25 cursor-pointer"
+              className="flex-1 sm:flex-none whitespace-nowrap min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#00E599] to-[#00B377] hover:from-[#00F5A3] hover:to-[#00C583] text-black font-extrabold text-xs uppercase tracking-wider transition-all shadow-lg shadow-[#00E599]/25 cursor-pointer"
             >
-              <PlusCircle className="w-4 h-4" />
+              <PlusCircle className="w-4 h-4 shrink-0" />
               <span>New Daily Work Entry</span>
             </button>
           </div>
         </div>
+
+        {/* Workspace Tab Bar: Daily Progress Submissions | RFI Register */}
+        <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-[#08101E] border border-white/10 w-full sm:w-fit">
+          <button
+            type="button"
+            onClick={() => setActiveTab('SUBMISSIONS')}
+            className={`flex-1 sm:flex-none min-h-[40px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'SUBMISSIONS'
+                ? 'bg-[#00E599] text-black shadow'
+                : 'text-slate-300 hover:bg-white/5 hover:text-white'
+            }`}
+          >
+            <HardHat className="w-4 h-4 shrink-0" />
+            <span>Daily Progress Submissions ({entries.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('RFIS')}
+            className={`flex-1 sm:flex-none min-h-[40px] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'RFIS'
+                ? 'bg-[#00E599] text-black shadow'
+                : 'text-slate-300 hover:bg-white/5 hover:text-white'
+            }`}
+          >
+            <FileText className="w-4 h-4 shrink-0" />
+            <span>RFI Register ({rfis.length})</span>
+          </button>
+        </div>
+
+        {activeTab === 'RFIS' ? (
+          <RfiManagementPanel
+            rfis={rfis}
+            isLoading={isLoadingRfis}
+            activities={activities}
+            onOpenUpload={() => {
+              setRfiTargetEntry(null);
+              setIsRfiUploadOpen(true);
+            }}
+            onViewDocument={(rfi) => setViewerRfi(rfi)}
+            onEditRfi={(rfi) => setEditingRfi(rfi)}
+            onContinueToWorkEntry={handleContinueFromRfi}
+          />
+        ) : (
+          <>
 
         {/* Filter Bar matching Screenshot 1 */}
         <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300">
@@ -370,13 +491,13 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-white/10 bg-[#0B1424] text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      <th className="py-3 px-4">Date</th>
-                      <th className="py-3 px-4">Activity</th>
-                      <th className="py-3 px-4">Carriageway</th>
-                      <th className="py-3 px-4">Chainage Range</th>
-                      <th className="py-3 px-4">Achieved Qty</th>
-                      <th className="py-3 px-4">Photo Compliance</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-3 px-3">Date &amp; RFI / WBS Reference</th>
+                      <th className="py-3 px-3">Activity</th>
+                      <th className="py-3 px-3">Carriageway</th>
+                      <th className="py-3 px-3">Chainage Range</th>
+                      <th className="py-3 px-3">Achieved Qty</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 text-slate-200">
@@ -389,14 +510,33 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                       return (
                         <React.Fragment key={entry._id}>
                           <tr className="hover:bg-white/[0.02] transition-colors">
-                            <td className="py-3 px-4 font-mono font-bold text-white whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono font-bold text-white whitespace-nowrap">
                               <span className="flex items-center gap-1.5">
                                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
                                 {entry.workDate}
                               </span>
+                              <div className="mt-1 pl-5 flex flex-wrap items-center gap-1">
+                                {entry.rfiId && (entry.rfiSummary || entry.rfiNumber) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleViewLinkedRfi(entry.rfiId!)}
+                                    title="Open linked RFI / WBS Reference details"
+                                    className="px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-mono font-bold text-[10px] cursor-pointer transition-colors inline-flex items-center gap-1"
+                                  >
+                                    <FileText className="w-2.5 h-2.5 shrink-0" />
+                                    <span>
+                                      RFI / WBS: {entry.rfiSummary?.rfiWbsReference || entry.rfiSummary?.rfiNumber || entry.rfiNumber}
+                                    </span>
+                                  </button>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-400 font-normal text-[10px]">
+                                    RFI Pending
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
-                            <td className="py-3 px-4 font-semibold text-white">
+                            <td className="py-3 px-3 font-semibold text-white">
                               <span className="flex items-center gap-1.5">
                                 <Layers className="w-3.5 h-3.5 text-[#00E599] shrink-0" />
                                 <span>{entry.activityShortName}</span>
@@ -404,18 +544,36 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                               <span className="text-[10px] text-slate-400 font-mono block pl-5">
                                 {entry.activityType} • BOQ {entry.boqSNo}
                               </span>
+                              <div className="pl-5 mt-1 flex flex-wrap items-center gap-1">
+                                {entry.rfiSummary?.status && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-mono font-semibold text-[9px]">
+                                    {entry.rfiSummary.status.replace(/_/g, ' ')}
+                                  </span>
+                                )}
+                                {entry.rfiSummary?.comparisonStatus &&
+                                  entry.rfiSummary.comparisonStatus !== 'NOT_APPLICABLE' && (
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded border font-bold text-[9px] ${
+                                        COMPARISON_STATUS_META[entry.rfiSummary.comparisonStatus]
+                                          .badgeClass
+                                      }`}
+                                    >
+                                      {COMPARISON_STATUS_META[entry.rfiSummary.comparisonStatus].label}
+                                    </span>
+                                  )}
+                              </div>
                             </td>
 
-                            <td className="py-3 px-4 whitespace-nowrap">
+                            <td className="py-3 px-3 whitespace-nowrap">
                               <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[11px] font-mono font-bold">
                                 {entry.side} &bull; {entry.lane}
                               </span>
                             </td>
 
-                            <td className="py-3 px-4 font-mono text-slate-300 whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono text-slate-300 whitespace-nowrap">
                               <span className="flex items-center gap-1">
                                 <MapPin className="w-3 h-3 text-cyan-400 shrink-0" />
-                                KM {formatChainagePlus(entry.fromChainageM)} → KM{' '}
+                                KM {formatChainagePlus(entry.fromChainageM)} →{' '}
                                 {formatChainagePlus(entry.toChainageM)}
                                 <span className="text-[10px] text-slate-500 ml-1">
                                   ({entry.lengthM}m)
@@ -423,7 +581,7 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                               </span>
                             </td>
 
-                            <td className="py-3 px-4 font-mono font-bold text-white whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono font-bold text-white whitespace-nowrap">
                               {entry.status === 'PLANNED' || entry.entryStage === 'BEFORE' ? (
                                 <div>
                                   <span className="text-blue-300 font-sans text-xs font-semibold">
@@ -456,7 +614,7 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                               )}
                             </td>
 
-                            <td className="py-3 px-4 whitespace-nowrap">
+                            <td className="py-3 px-3 whitespace-nowrap">
                               {entry.status === 'PLANNED' || entry.entryStage === 'BEFORE' ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/15 border border-blue-500/35 text-blue-300 font-bold text-[10px]">
                                   <Clock className="w-3 h-3 text-blue-400" />
@@ -478,52 +636,92 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                                   <span>COMPLETED</span>
                                 </span>
                               )}
+                              {(entry.photoSummary?.gpsOutOfRangeTestingCount ?? 0) > 0 && (
+                                <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 font-mono font-bold text-[9px] block w-fit">
+                                  OUTSIDE WORK LOCATION (UNVERIFIED)
+                                </span>
+                              )}
                             </td>
 
-                            <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                              <button
-                                type="button"
-                                onClick={() => toggleRowExpand(entry._id)}
-                                className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                              >
-                                <span>Photos &amp; Details</span>
-                                {isExpanded ? (
-                                  <ChevronUp className="w-3.5 h-3.5 text-[#00E599]" />
+                            <td className="py-3 px-3 text-right">
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRowExpand(entry._id)}
+                                  className="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <span>Photos &amp; Details</span>
+                                  {isExpanded ? (
+                                    <ChevronUp className="w-3 h-3 text-[#00E599]" />
+                                  ) : (
+                                    <ChevronDown className="w-3 h-3 text-slate-400" />
+                                  )}
+                                </button>
+
+                                {entry.status === 'PLANNED' ||
+                                entry.entryStage === 'BEFORE' ||
+                                entry.status === 'PARTIALLY_COMPLETED' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEdit(entry, 2)}
+                                    className="px-2 py-1.5 rounded-lg bg-gradient-to-r from-[#00E599]/20 to-[#00B377]/20 hover:from-[#00E599]/30 hover:to-[#00B377]/30 text-[#00E599] border border-[#00E599]/40 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <ArrowRight className="w-3 h-3" />
+                                    <span>Evening Actual →</span>
+                                  </button>
                                 ) : (
-                                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEdit(entry, 2)}
+                                    className="px-2 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Edit Entry</span>
+                                  </button>
                                 )}
-                              </button>
 
-                              {entry.status === 'PLANNED' ||
-                              entry.entryStage === 'BEFORE' ||
-                              entry.status === 'PARTIALLY_COMPLETED' ? (
+                                {entry.rfiId ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleViewLinkedRfi(entry.rfiId!)}
+                                      className="px-2 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                      title="View Linked RFI Document"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      <span>View RFI</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditLinkedRfi(entry.rfiId!)}
+                                      className="px-2 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                      title="Edit Linked RFI Details"
+                                    >
+                                      <FileText className="w-3 h-3" />
+                                      <span>Edit RFI</span>
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenUploadRfiForEntry(entry)}
+                                    className="px-2 py-1.5 rounded-lg bg-[#0B162B] hover:bg-[#122444] text-[#00E599] border border-[#00E599]/40 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                    title="Upload RFI for this submission"
+                                  >
+                                    <Upload className="w-3 h-3" />
+                                    <span>Upload RFI</span>
+                                  </button>
+                                )}
+
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenEdit(entry, 2)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#00E599]/20 to-[#00B377]/20 hover:from-[#00E599]/30 hover:to-[#00B377]/30 text-[#00E599] border border-[#00E599]/40 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                                  onClick={() => handleOpenDelete(entry)}
+                                  className="px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                                  title="Archive Entry"
                                 >
-                                  <ArrowRight className="w-3.5 h-3.5" />
-                                  <span>Enter Evening Actual Work →</span>
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEdit(entry, 2)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                  <span>Edit Entry</span>
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() => handleOpenDelete(entry)}
-                                className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
-                                title="Archive Entry"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              </div>
                             </td>
                           </tr>
 
@@ -751,6 +949,34 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                             {entry.side} • {entry.lane} • KM {formatChainagePlus(entry.fromChainageM)} →{' '}
                             {formatChainagePlus(entry.toChainageM)}
                           </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {entry.rfiId && (entry.rfiSummary || entry.rfiNumber) ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewLinkedRfi(entry.rfiId!)}
+                                  className="px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-mono font-bold text-[9px] cursor-pointer"
+                                >
+                                  RFI / WBS: {entry.rfiSummary?.rfiWbsReference || entry.rfiSummary?.rfiNumber || entry.rfiNumber}
+                                </button>
+                                {entry.rfiSummary?.comparisonStatus &&
+                                  entry.rfiSummary.comparisonStatus !== 'NOT_APPLICABLE' && (
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded border font-bold text-[9px] ${
+                                        COMPARISON_STATUS_META[entry.rfiSummary.comparisonStatus]
+                                          .badgeClass
+                                      }`}
+                                    >
+                                      {COMPARISON_STATUS_META[entry.rfiSummary.comparisonStatus].label}
+                                    </span>
+                                  )}
+                              </>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-400 text-[9px]">
+                                RFI Pending
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -779,21 +1005,51 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleRowExpand(entry._id)}
-                          className="flex-1 py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 cursor-pointer"
+                          className="flex-1 min-h-[44px] whitespace-nowrap py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 cursor-pointer"
                         >
                           {isExpanded ? 'Hide Details' : 'Photos & Details'}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(entry, 2)}
-                          className="flex-1 py-2 px-3 rounded-xl bg-[#00E599] text-black text-xs font-bold cursor-pointer"
+                          className="flex-1 min-h-[44px] whitespace-nowrap py-2 px-3 rounded-xl bg-[#00E599] text-black text-xs font-bold cursor-pointer"
                         >
                           {entry.status === 'COMPLETED' ? 'Edit Entry' : 'Evening Actual →'}
                         </button>
+                        {entry.rfiId ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleViewLinkedRfi(entry.rfiId!)}
+                              className="min-h-[44px] whitespace-nowrap py-2 px-3 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View RFI</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEditLinkedRfi(entry.rfiId!)}
+                              className="min-h-[44px] whitespace-nowrap py-2 px-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Edit RFI</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenUploadRfiForEntry(entry)}
+                            className="min-h-[44px] whitespace-nowrap py-2 px-3 rounded-xl bg-[#0B162B] border border-[#00E599]/40 text-[#00E599] text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload RFI</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleOpenDelete(entry)}
-                          className="py-2 px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold cursor-pointer"
+                          aria-label="Archive Work Entry"
+                          className="min-h-[44px] min-w-[44px] py-2 px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center justify-center cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -834,6 +1090,8 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
             </>
           )}
         </div>
+          </>
+        )}
 
         {/* Collapsible BFHL Pending Confirmations Info Bar */}
         {pendingConfirmations.length > 0 && (
@@ -891,18 +1149,56 @@ export const TeamLeadPortal: React.FC<TeamLeadPortalProps> = ({
         onClose={() => {
           setIsEntryModalOpen(false);
           setEntryToEdit(null);
+          setPrefillRfi(null);
           setModalInitialStep(undefined);
         }}
         project={project}
         activities={activities}
         entryToEdit={entryToEdit}
+        prefillFromRfi={prefillRfi}
         initialStep={modalInitialStep}
         onEntryCreatedOrUpdated={() => {
           fetchMyEntries();
+          fetchMyRfis();
           if (expandedEntryId) {
             loadExpandedDetails(expandedEntryId, true);
           }
         }}
+      />
+
+      <RfiUploadModal
+        isOpen={isRfiUploadOpen}
+        onClose={() => {
+          setIsRfiUploadOpen(false);
+          setRfiTargetEntry(null);
+        }}
+        project={project}
+        activities={activities}
+        targetWorkEntry={rfiTargetEntry}
+        existingRfis={rfis}
+        onRfiSubmitted={() => {
+          fetchMyEntries();
+          fetchMyRfis();
+        }}
+      />
+
+      <RfiDocumentViewerModal
+        isOpen={Boolean(viewerRfi)}
+        rfi={viewerRfi}
+        onClose={() => setViewerRfi(null)}
+      />
+
+      <RfiEditModal
+        isOpen={Boolean(editingRfi)}
+        rfi={editingRfi}
+        project={project}
+        activities={activities}
+        onClose={() => setEditingRfi(null)}
+        onUpdated={() => {
+          fetchMyEntries();
+          fetchMyRfis();
+        }}
+        onContinueToWorkEntry={handleContinueFromRfi}
       />
     </div>
   );

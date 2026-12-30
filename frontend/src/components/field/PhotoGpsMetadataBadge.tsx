@@ -8,10 +8,23 @@ export interface PhotoGpsVerificationData {
   matchedChainageText?: string | null;
   workRangeText?: string;
   distanceFromAlignmentM?: number | null;
-  verificationResult?: 'VERIFIED' | 'REJECTED' | 'PENDING_ALIGNMENT';
+  alignmentDistanceM?: number | null;
+  detectedChainageM?: number | null;
+  detectedChainageText?: string | null;
+  chainageDifferenceM?: number | null;
+  chainageDifferenceDirection?: 'INSIDE_STRETCH' | 'BEFORE_START' | 'AFTER_END' | null;
+  stretchDistanceM?: number | null;
+  belongsToAssignedAlignment?: boolean | null;
+  withinSelectedStretch?: boolean | null;
+  verificationResult?:
+    | 'VERIFIED'
+    | 'REJECTED'
+    | 'PENDING_ALIGNMENT'
+    | 'OUT_OF_RANGE_TESTING_ONLY';
   verificationNote?: string;
   verifiedAt?: string;
   captureSource?: 'LIVE_CAMERA';
+  isTestingBypass?: boolean;
 }
 
 export interface PhotoGpsLocationData {
@@ -46,6 +59,9 @@ export const PhotoGpsMetadataBadge: React.FC<PhotoGpsMetadataBadgeProps> = ({
     typeof gpsLocation.longitude === 'number';
 
   const isVerified = gpsVerification?.verificationResult === 'VERIFIED';
+  const isOutOfRangeTesting =
+    gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY';
+  const isRejected = gpsVerification?.verificationResult === 'REJECTED';
   const isPendingAlignment = gpsVerification?.verificationResult === 'PENDING_ALIGNMENT';
 
   if (!hasCoords && !gpsVerification) {
@@ -60,8 +76,9 @@ export const PhotoGpsMetadataBadge: React.FC<PhotoGpsMetadataBadgeProps> = ({
   }
 
   const matchedText =
+    gpsVerification?.detectedChainageText ||
     gpsVerification?.matchedChainageText ||
-    formatChainageFallback(gpsVerification?.matchedChainageM);
+    formatChainageFallback(gpsVerification?.detectedChainageM ?? gpsVerification?.matchedChainageM);
   const workRangeText =
     gpsVerification?.workRangeText ||
     (gpsVerification?.enteredFromChainageM && gpsVerification?.enteredToChainageM
@@ -69,16 +86,38 @@ export const PhotoGpsMetadataBadge: React.FC<PhotoGpsMetadataBadgeProps> = ({
           gpsVerification.enteredToChainageM
         )}`
       : '—');
+  const rawAlignmentDist =
+    gpsVerification?.alignmentDistanceM ?? gpsVerification?.distanceFromAlignmentM;
   const distanceLabel =
-    typeof gpsVerification?.distanceFromAlignmentM === 'number'
-      ? `${Math.round(gpsVerification.distanceFromAlignmentM)} metres`
+    typeof rawAlignmentDist === 'number' && Number.isFinite(rawAlignmentDist)
+      ? rawAlignmentDist > 0 && rawAlignmentDist < 1
+        ? `${rawAlignmentDist.toFixed(1)} m`
+        : `${Math.round(rawAlignmentDist)} m`
       : isPendingAlignment
-      ? 'Alignment Pending'
-      : '—';
+      ? 'Alignment Not Available'
+      : 'Unavailable';
+  const stretchDiffLabel =
+    typeof gpsVerification?.chainageDifferenceM === 'number'
+      ? gpsVerification.chainageDifferenceDirection === 'INSIDE_STRETCH'
+        ? '0 m (Inside)'
+        : `${Math.round(gpsVerification.chainageDifferenceM)} m ${
+            gpsVerification.chainageDifferenceDirection === 'BEFORE_START'
+              ? 'before start'
+              : 'after end'
+          }`
+      : null;
   const accuracyLabel =
     gpsLocation?.accuracyM !== undefined && gpsLocation?.accuracyM !== null
       ? `±${Math.round(gpsLocation.accuracyM)} m`
       : null;
+
+  const statusLabel = isVerified
+    ? 'GPS VERIFIED'
+    : isRejected || isOutOfRangeTesting
+    ? 'OUTSIDE WORK LOCATION'
+    : isPendingAlignment
+    ? 'GPS ALIGNMENT NOT AVAILABLE'
+    : 'GPS RECORDED';
 
   return (
     <div className={`mt-1.5 flex ${alignRight ? 'justify-end' : 'justify-start'}`}>
@@ -88,27 +127,31 @@ export const PhotoGpsMetadataBadge: React.FC<PhotoGpsMetadataBadgeProps> = ({
         } ${
           isVerified
             ? 'border-emerald-500/30 bg-emerald-950/35 text-slate-200'
+            : isOutOfRangeTesting || isRejected
+            ? 'border-rose-500/40 bg-rose-950/35 text-slate-200'
             : 'border-amber-500/30 bg-amber-950/30 text-slate-200'
         }`}
       >
         <div className="flex items-center justify-between gap-2 pb-1 mb-1 border-b border-white/10">
           <span
             className={`inline-flex items-center gap-1 font-bold ${
-              isVerified ? 'text-emerald-300' : 'text-amber-300'
+              isVerified
+                ? 'text-emerald-300'
+                : isOutOfRangeTesting || isRejected
+                ? 'text-rose-300'
+                : 'text-amber-300'
             }`}
           >
             {isVerified ? (
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            ) : isOutOfRangeTesting || isRejected ? (
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
             ) : isPendingAlignment ? (
               <Clock className="w-3.5 h-3.5 shrink-0" />
             ) : (
               <MapPin className="w-3.5 h-3.5 shrink-0" />
             )}
-            {isVerified
-              ? 'Location Verified'
-              : isPendingAlignment
-              ? 'GPS Recorded (Alignment Pending)'
-              : 'GPS Recorded'}
+            {statusLabel}
           </span>
           {accuracyLabel && (
             <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-slate-900/70 text-slate-300">
@@ -134,22 +177,25 @@ export const PhotoGpsMetadataBadge: React.FC<PhotoGpsMetadataBadgeProps> = ({
           {gpsVerification && (
             <>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-400">Verified Chainage:</span>
+                <span className="text-slate-400">Nearest Alignment:</span>
                 <span
                   className={`font-mono font-bold ${
                     isVerified ? 'text-emerald-300' : 'text-amber-300'
                   }`}
                 >
-                  {isVerified ? matchedText : 'Pending'}
+                  {matchedText !== '—' ? `Ch. ${matchedText}` : 'Unavailable'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-400">Distance:</span>
+                <span className="text-slate-400">Alignment Dist:</span>
                 <span className="font-mono font-semibold">{distanceLabel}</span>
               </div>
               <div className="col-span-2 flex items-center justify-between gap-1 pt-0.5">
-                <span className="text-slate-400">Work Range:</span>
-                <span className="font-mono font-medium">{workRangeText}</span>
+                <span className="text-slate-400">Selected Chainage:</span>
+                <span className="font-mono font-medium">
+                  {workRangeText}
+                  {stretchDiffLabel ? ` (${stretchDiffLabel})` : ''}
+                </span>
               </div>
             </>
           )}

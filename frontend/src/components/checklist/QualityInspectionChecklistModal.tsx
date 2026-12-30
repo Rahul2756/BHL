@@ -154,11 +154,11 @@ export const QualityInspectionChecklistModal: React.FC<QualityInspectionChecklis
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl max-h-[92vh] bg-[#0A101D] border border-white/15 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-white"
+        className="w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[92vh] bg-[#0A101D] border-0 sm:border sm:border-white/15 rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden text-white"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-[#060D17]">
@@ -328,18 +328,18 @@ export const QualityInspectionChecklistModal: React.FC<QualityInspectionChecklis
                 </div>
               )}
 
-              <div className="pt-3 border-t border-white/10 flex justify-end gap-3">
+              <div className="pt-3 border-t border-white/10 flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00E599] to-[#00B377] text-black text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] sm:min-h-0 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00E599] to-[#00B377] text-black text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                   <span>

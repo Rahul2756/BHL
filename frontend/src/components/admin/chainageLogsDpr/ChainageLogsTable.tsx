@@ -232,6 +232,13 @@ export const ChainageLogsTable: React.FC<ChainageLogsTableProps> = ({
         </span>
       );
     }
+    if (status === 'OUT_OF_RANGE_TESTING_ONLY') {
+      return (
+        <span className="px-2 py-0.5 rounded bg-orange-500/15 border border-orange-500/35 text-[10px] font-mono text-orange-300">
+          OUT_OF_RANGE – TESTING ONLY
+        </span>
+      );
+    }
     if (status === 'REJECTED') {
       return (
         <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-[10px] font-mono text-rose-300">
@@ -407,6 +414,7 @@ export const ChainageLogsTable: React.FC<ChainageLogsTableProps> = ({
             <option value="ALL">GPS: All</option>
             <option value="VERIFIED">Verified</option>
             <option value="PENDING_ALIGNMENT">Pending Alignment</option>
+            <option value="OUT_OF_RANGE_TESTING_ONLY">OUT_OF_RANGE – TESTING ONLY</option>
             <option value="REJECTED">Rejected</option>
             <option value="UNAVAILABLE">Unavailable</option>
           </select>
@@ -555,6 +563,16 @@ export const ChainageLogsTable: React.FC<ChainageLogsTableProps> = ({
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-white">
                         {r.activityShortName}
+                        {r.dprActivityLabel && r.dprActivityLabel !== r.activityShortName && (
+                          <div className="text-[10px] font-normal text-cyan-200/80 mt-0.5">
+                            DPR: {r.dprActivityLabel}
+                          </div>
+                        )}
+                        {r.thicknessMm != null && (
+                          <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                            Thickness: {r.thicknessMm} mm
+                          </div>
+                        )}
                         {r.isDeleted && r.deletionReason && (
                           <div className="text-[10px] font-normal text-rose-300 mt-0.5">
                             Archived: {r.deletionReason}
@@ -591,7 +609,12 @@ export const ChainageLogsTable: React.FC<ChainageLogsTableProps> = ({
                         {r.achievementPercent.toFixed(1)}%
                       </td>
                       <td className="py-2.5 px-3 text-slate-200 whitespace-nowrap">
-                        {r.teamLeadName}
+                        <span>{r.teamLeadName}</span>
+                        {r.source === 'EXCEL_IMPORT' && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-[9px] font-mono text-cyan-200">
+                            EXCEL
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         {renderWorkStatusBadge(r)}

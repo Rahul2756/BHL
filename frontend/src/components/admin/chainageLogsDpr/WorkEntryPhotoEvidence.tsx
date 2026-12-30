@@ -26,6 +26,14 @@ export const WorkEntryPhotoEvidence: React.FC<WorkEntryPhotoEvidenceProps> = ({
         </span>
       );
     }
+    if (res === 'OUT_OF_RANGE_TESTING_ONLY') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-500/15 border border-orange-500/35 text-[9px] font-mono font-bold text-orange-300">
+          <AlertTriangle className="w-2.5 h-2.5" />
+          OUT_OF_RANGE – TESTING ONLY
+        </span>
+      );
+    }
     if (res === 'REJECTED') {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-[9px] font-mono font-bold text-rose-300">

@@ -21,6 +21,7 @@ interface BfhlCorridor3DCanvasProps {
   zoomLevel: number;
   yawOffsetDeg: number;
   pitchDeg: number;
+  activePlaybackDate?: string | null;
   onYawPitchChange: (yaw: number, pitch: number) => void;
   onShiftFocusChainage: (nextChainageM: number) => void;
   onZoomDelta: (delta: number) => void;
@@ -102,6 +103,7 @@ export const BfhlCorridor3DCanvas: React.FC<BfhlCorridor3DCanvasProps> = ({
   zoomLevel,
   yawOffsetDeg,
   pitchDeg,
+  activePlaybackDate = null,
   onYawPitchChange,
   onShiftFocusChainage,
   onZoomDelta,
@@ -519,6 +521,7 @@ export const BfhlCorridor3DCanvas: React.FC<BfhlCorridor3DCanvasProps> = ({
           {/* Executed / Partial / Planned Linear Work Entries */}
           {scene.entryRibbons.map(({ entry, d }) => {
             const isSelected = selection?.kind === 'ENTRY' && selection.entry._id === entry._id;
+            const isActiveDay = Boolean(activePlaybackDate && entry.workDate === activePlaybackDate);
             const fill =
               entry.stripState === 'COMPLETED'
                 ? '#00E599'
@@ -531,9 +534,9 @@ export const BfhlCorridor3DCanvas: React.FC<BfhlCorridor3DCanvasProps> = ({
                 data-interactive="true"
                 d={d}
                 fill={fill}
-                fillOpacity={0.86}
-                stroke={isSelected ? '#ffffff' : fill}
-                strokeWidth={isSelected ? 2.8 : 1.2}
+                fillOpacity={activePlaybackDate && !isActiveDay && !isSelected ? 0.55 : 0.92}
+                stroke={isSelected ? '#ffffff' : isActiveDay ? '#ecfeff' : fill}
+                strokeWidth={isSelected ? 3.2 : isActiveDay ? 2.4 : 1.1}
                 className="cursor-pointer hover:brightness-125 transition-all"
                 onMouseEnter={() =>
                   setHoveredLabel(

@@ -59,8 +59,8 @@ describe('BFHL Reports Module - Single Day & Overall Integration Suite', () => {
     ).body.data.token;
 
     const project = await Project.findOne({ projectCode: 'BFHL-NH12' }).lean();
-    const millingAct = await Activity.findOne({ shortName: 'Milling1' }).lean();
-    const dbmAct = await Activity.findOne({ shortName: 'DBM' }).lean();
+    const millingAct = await Activity.findOne({ code: 'MILLING_1' }).lean();
+    const dbmAct = await Activity.findOne({ code: 'DBM' }).lean();
     const cementAct = await Activity.findOne({ shortName: 'Cement' }).lean();
     if (!project || !millingAct || !dbmAct || !cementAct) {
       throw new Error('Missing seeded BFHL master data.');

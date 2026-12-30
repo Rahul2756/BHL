@@ -136,7 +136,9 @@ export class DailyAnalyticsService {
       verifiedCount: photoGpsAgg.find((r) => r._id === 'VERIFIED')?.count || 0,
       pendingAlignmentCount:
         photoGpsAgg.find((r) => r._id === 'PENDING_ALIGNMENT')?.count || 0,
-      rejectedCount: photoGpsAgg.find((r) => r._id === 'REJECTED')?.count || 0,
+      rejectedCount:
+        (photoGpsAgg.find((r) => r._id === 'REJECTED')?.count || 0) +
+        (photoGpsAgg.find((r) => r._id === 'OUT_OF_RANGE_TESTING_ONLY')?.count || 0),
     };
 
     // Team lead submission counts (keeping ALL active Team Leads visible)

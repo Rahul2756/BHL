@@ -78,7 +78,9 @@ export const SingleDayReportPreview: React.FC<SingleDayReportPreviewProps> = ({
                   : 'bg-amber-100 text-amber-800 border border-amber-300'
               }`}
             >
-              {gps?.verificationResult || 'PENDING_ALIGNMENT'}
+              {gps?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+                ? 'OUT_OF_RANGE – TESTING ONLY'
+                : gps?.verificationResult || 'PENDING_ALIGNMENT'}
             </span>
           </div>
           <div>
@@ -134,7 +136,7 @@ export const SingleDayReportPreview: React.FC<SingleDayReportPreviewProps> = ({
       {/* ===================================================================
           A4 PAGE 1 – PROJECT & WORK EXECUTION OVERVIEW
           =================================================================== */}
-      <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl mx-auto p-6 sm:p-8 space-y-5 print:shadow-none print:border-0">
+      <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl w-full min-w-0 overflow-hidden mx-auto p-4 sm:p-8 space-y-5 print:shadow-none print:border-0">
         {/* Project Header */}
         <div className="bg-[#064E3B] text-white p-4 rounded-lg flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -369,7 +371,7 @@ export const SingleDayReportPreview: React.FC<SingleDayReportPreviewProps> = ({
       {/* ===================================================================
           A4 PAGE 2 – WORK EXECUTION & QUALITY CONTROL
           =================================================================== */}
-      <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl mx-auto p-6 sm:p-8 space-y-5 print:shadow-none print:border-0">
+      <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl w-full min-w-0 overflow-hidden mx-auto p-4 sm:p-8 space-y-5 print:shadow-none print:border-0">
         <div className="bg-[#064E3B] text-white p-4 rounded-lg flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[10px] font-mono uppercase tracking-widest text-emerald-200">
@@ -550,7 +552,7 @@ export const SingleDayReportPreview: React.FC<SingleDayReportPreviewProps> = ({
           =================================================================== */}
       {entry.checklist && (
         <>
-          <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl mx-auto p-6 sm:p-8 space-y-5 print:shadow-none print:border-0">
+          <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl w-full min-w-0 overflow-hidden mx-auto p-4 sm:p-8 space-y-5 print:shadow-none print:border-0">
             <div className="bg-[#064E3B] text-white p-4 rounded-lg flex items-center justify-between gap-3">
               <div>
                 <div className="text-[10px] font-mono uppercase tracking-widest text-emerald-200">
@@ -626,7 +628,7 @@ export const SingleDayReportPreview: React.FC<SingleDayReportPreviewProps> = ({
             </div>
           </article>
 
-          <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl mx-auto p-6 sm:p-8 space-y-5 print:shadow-none print:border-0">
+          <article className="bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 max-w-4xl w-full min-w-0 overflow-hidden mx-auto p-4 sm:p-8 space-y-5 print:shadow-none print:border-0">
             <div className="bg-[#064E3B] text-white p-4 rounded-lg flex items-center justify-between gap-3">
               <div>
                 <div className="text-[10px] font-mono uppercase tracking-widest text-emerald-200">

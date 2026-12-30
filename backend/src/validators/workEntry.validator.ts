@@ -6,6 +6,7 @@ import {
 
 export interface CreateWorkEntryInput {
   projectId?: string;
+  rfiId?: string;
   workDate: string;
   activityId: string;
   side: string;
@@ -74,10 +75,25 @@ export function isValidDateString(dateStr: string): boolean {
   return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
 }
 
-function parseChainageToMetres(rawVal: any): number | null {
+export function parseChainageToMetres(rawVal: any): number | null {
   if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+  if (typeof rawVal === 'string') {
+    const cleaned = rawVal.trim().replace(/^(ch\.?|km)\s*/i, '').replace(/,/g, '').trim();
+    if (!cleaned || cleaned.startsWith('-')) return null;
+    const plusMatch = /^(\d+)\+(\d{1,3})$/.exec(cleaned);
+    if (plusMatch) {
+      const km = Number(plusMatch[1]);
+      const rem = Number(plusMatch[2]);
+      if (!Number.isFinite(km) || !Number.isFinite(rem) || rem < 0 || rem >= 1000) return null;
+      return km * 1000 + rem;
+    }
+    const n = Number(cleaned);
+    if (!Number.isFinite(n) || n < 0) return null;
+    if (!cleaned.includes('.') || n >= 1000) return Math.round(n);
+    return Math.round(n * 1000);
+  }
   const n = Number(rawVal);
-  if (!Number.isFinite(n)) return null;
+  if (!Number.isFinite(n) || n < 0) return null;
   // Accept integer metres directly (>= 1000) or km (< 1000)
   return n < 1000 ? Math.round(n * 1000) : Math.round(n);
 }
@@ -100,6 +116,10 @@ export function validateCreateWorkEntryInput(body: any): ValidationResult<Create
 
   if (body.projectId && !mongoose.Types.ObjectId.isValid(body.projectId)) {
     return { isValid: false, error: 'projectId must be a valid ObjectId.' };
+  }
+
+  if (body.rfiId && !mongoose.Types.ObjectId.isValid(body.rfiId)) {
+    return { isValid: false, error: 'rfiId must be a valid ObjectId.' };
   }
 
   if (typeof body.side !== 'string' || body.side.trim().length === 0) {
@@ -200,6 +220,7 @@ export function validateCreateWorkEntryInput(body: any): ValidationResult<Create
     isValid: true,
     data: {
       projectId: body.projectId,
+      rfiId: body.rfiId ? String(body.rfiId).trim() : undefined,
       workDate: body.workDate,
       activityId: body.activityId,
       side: body.side.trim(),

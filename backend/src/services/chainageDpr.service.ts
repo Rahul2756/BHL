@@ -8,18 +8,24 @@ import {
   WorkEntryAuditLog,
   WorkPhoto,
 } from '../models';
-import { ActivityUnit } from '../data/bfhlBoqSeed';
+import { ActivityUnit, BFHL_DPR_ACTIVITY_MAPPINGS } from '../data/bfhlBoqSeed';
 import {
   mergeIntervalsTotalLengthM,
   parseExecutiveFilters,
 } from './adminDashboard.service';
 import { getIndiaBusinessDateStr, WorkEntryService } from './workEntry.service';
-import { getPrecisionForUnit, roundToPrecision } from '../utils/quantityCalculator';
+import { formatChainageKmText, getPrecisionForUnit, roundToPrecision } from '../utils/quantityCalculator';
 
 const ALL_UNITS: ActivityUnit[] = ['Sqmt', 'Cum', 'MT'];
 
 const VALID_WORK_STATUSES = ['PLANNED', 'PARTIALLY_COMPLETED', 'COMPLETED', 'PENDING'];
-const VALID_GPS_STATUSES = ['VERIFIED', 'PENDING_ALIGNMENT', 'REJECTED', 'UNAVAILABLE'];
+const VALID_GPS_STATUSES = [
+  'VERIFIED',
+  'PENDING_ALIGNMENT',
+  'REJECTED',
+  'OUT_OF_RANGE_TESTING_ONLY',
+  'UNAVAILABLE',
+];
 const VALID_PHOTO_STATUSES = ['COMPLETE', 'PARTIAL', 'MISSING'];
 const VALID_CHECKLIST_STATUSES = ['VERIFIED', 'PENDING', 'NOT_REQUIRED'];
 
@@ -124,10 +130,20 @@ function deriveEntryEnrichment(
       : 'MISSING';
 
   const uploadedPhotos = [...afterUploaded, ...beforeUploaded];
-  let gpsStatus: 'VERIFIED' | 'PENDING_ALIGNMENT' | 'REJECTED' | 'UNAVAILABLE' =
-    'UNAVAILABLE';
+  let gpsStatus:
+    | 'VERIFIED'
+    | 'PENDING_ALIGNMENT'
+    | 'REJECTED'
+    | 'OUT_OF_RANGE_TESTING_ONLY'
+    | 'UNAVAILABLE' = 'UNAVAILABLE';
   if (uploadedPhotos.some((p) => p.gpsVerification?.verificationResult === 'REJECTED')) {
     gpsStatus = 'REJECTED';
+  } else if (
+    uploadedPhotos.some(
+      (p) => p.gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+    )
+  ) {
+    gpsStatus = 'OUT_OF_RANGE_TESTING_ONLY';
   } else if (
     uploadedPhotos.some((p) => p.gpsVerification?.verificationResult === 'VERIFIED')
   ) {
@@ -246,9 +262,24 @@ function deriveEntryEnrichment(
     remarks: entry.actualRemarks || entry.plannedRemarks || entry.remarks || '',
     entryStage: entry.entryStage,
     status: entry.status,
+    source: entry.source || 'TEAM_LEAD_INPUT',
+    sourceTeamLeadLabel: entry.sourceTeamLeadLabel || null,
+    dprActivityLabel: entry.dprActivityLabel || null,
+    thicknessMm: entry.thicknessMm ?? null,
+    sourceFileName: entry.sourceFileName || null,
+    sourceRowNumber: entry.sourceRowNumber ?? null,
+    reconciliationStatus: entry.reconciliationStatus || 'UNAMBIGUOUS',
+    quantityWarning: entry.quantityWarning || null,
+    isHistoricalExcelImport: entry.source === 'EXCEL_IMPORT',
     teamLeadId: String(entry.teamLeadId?._id || entry.teamLeadId),
-    teamLeadName: tl?.fullName || entry.teamLeadId?.fullName || 'Team Lead',
-    teamLeadUsername: tl?.username || entry.teamLeadId?.username || '',
+    teamLeadName:
+      entry.source === 'EXCEL_IMPORT'
+        ? entry.sourceTeamLeadLabel || 'Excel DPR Import'
+        : tl?.fullName || entry.teamLeadId?.fullName || 'Team Lead',
+    teamLeadUsername:
+      entry.source === 'EXCEL_IMPORT'
+        ? 'excel.import'
+        : tl?.username || entry.teamLeadId?.username || '',
     gpsStatus,
     primaryGps,
     photoStatus,
@@ -318,6 +349,13 @@ export class ChainageDprService {
         : undefined;
     if (workStatusParam) {
       matchStage.status = workStatusParam;
+    }
+
+    if (
+      typeof rawQuery.source === 'string' &&
+      ['TEAM_LEAD_INPUT', 'EXCEL_IMPORT', 'ADMIN_CORRECTION'].includes(rawQuery.source.trim())
+    ) {
+      matchStage.source = rawQuery.source.trim();
     }
 
     const searchParsed = parseSmartChainageSearch(rawQuery.search);
@@ -604,11 +642,19 @@ export class ChainageDprService {
         lane: entry.lane,
         status: entry.status,
         entryStage: entry.entryStage,
+        source: (entry as any).source || 'TEAM_LEAD_INPUT',
+        dprActivityLabel: (entry as any).dprActivityLabel || null,
+        thicknessMm: (entry as any).thicknessMm ?? null,
+        sourceFileName: (entry as any).sourceFileName || null,
+        sourceRowNumber: (entry as any).sourceRowNumber ?? null,
         teamLead: {
           _id: String(tlPop?._id || entry.teamLeadId),
-          fullName: tlPop?.fullName || 'Team Lead',
-          username: tlPop?.username || '',
-          email: tlPop?.email || '',
+          fullName:
+            (entry as any).source === 'EXCEL_IMPORT'
+              ? (entry as any).sourceTeamLeadLabel || 'Excel DPR Import'
+              : tlPop?.fullName || 'Team Lead',
+          username: (entry as any).source === 'EXCEL_IMPORT' ? 'excel.import' : tlPop?.username || '',
+          email: (entry as any).source === 'EXCEL_IMPORT' ? '' : tlPop?.email || '',
         },
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt,
@@ -997,7 +1043,7 @@ export class ChainageDprService {
 
       if (row.gpsStatus === 'VERIFIED') ta.gpsVerified += 1;
       else if (row.gpsStatus === 'PENDING_ALIGNMENT') ta.gpsPendingAlignment += 1;
-      else if (row.gpsStatus === 'REJECTED') ta.gpsRejected += 1;
+      else if (row.gpsStatus === 'REJECTED' || row.gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY') ta.gpsRejected += 1;
       else ta.gpsUnavailable += 1;
 
       if (row.checklistStatus === 'VERIFIED') ta.checklistVerified += 1;
@@ -1163,6 +1209,7 @@ export class ChainageDprService {
         | 'PHOTO_NOT_AVAILABLE'
         | 'GPS_PENDING_ALIGNMENT'
         | 'GPS_REJECTED'
+        | 'GPS_OUT_OF_RANGE_TESTING'
         | 'CHECKLIST_PENDING'
         | 'CHECKLIST_INCOMPLETE'
         | 'QA_RECHECK_REQUIRED';
@@ -1242,6 +1289,21 @@ export class ChainageDprService {
           exceptionType: 'GPS_PENDING_ALIGNMENT',
           severity: 'MEDIUM',
           detail: 'GPS coordinates captured; verification status is PENDING_ALIGNMENT.',
+        });
+      } else if (row.gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY') {
+        exceptions.push({
+          entryId: row._id,
+          workDate: row.workDate,
+          boqSNo: row.boqSNo,
+          activityShortName: row.activityShortName,
+          side: row.side,
+          lane: row.lane,
+          fromChainageM: row.fromChainageM,
+          toChainageM: row.toChainageM,
+          teamLeadName: row.teamLeadName,
+          exceptionType: 'GPS_OUT_OF_RANGE_TESTING',
+          severity: 'MEDIUM',
+          detail: 'OUT_OF_RANGE – TESTING ONLY: Photo uploaded outside 100 m range during dev/test phase.',
         });
       } else if (row.gpsStatus === 'REJECTED') {
         exceptions.push({
@@ -1380,6 +1442,273 @@ export class ChainageDprService {
         username: tl.username,
       })),
       appliedFilters: filters,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Unified WhatsApp Daily Progress Summary:
+   * Mirrors the DPR workbook's 'WhatsApp Summary' sheet directly from unified MongoDB records
+   * (Excel DPR imports + Team Lead field submissions), separating units and tack-coat breakdown.
+   */
+  public static async getWhatsAppSummary(rawQuery: Record<string, any>) {
+    const project = await WorkEntryService.resolveProject();
+    const [activities, allEntries] = await Promise.all([
+      Activity.find({ isActive: true }).sort({ displayOrder: 1 }).lean(),
+      DailyWorkEntry.find({ isDeleted: { $ne: true } })
+        .populate('teamLeadId', 'fullName role')
+        .sort({ workDate: 1, sourceRowNumber: 1, createdAt: 1 })
+        .lean(),
+    ]);
+
+    const activityById = new Map(activities.map((a) => [String(a._id), a]));
+    const activityByCode = new Map(activities.map((a) => [a.code, a]));
+
+    const availableDates = Array.from(new Set(allEntries.map((e) => e.workDate))).sort();
+    const reqDate =
+      typeof rawQuery.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawQuery.date.trim())
+        ? rawQuery.date.trim()
+        : null;
+    const reportDate =
+      reqDate ||
+      (availableDates.length > 0 ? availableDates[availableDates.length - 1] : getIndiaBusinessDateStr());
+
+    const totalBoqValueInr = roundToPrecision(
+      activities.reduce((s, a) => s + Number(a.boqTargetQty || 0) * Number(a.unitRate || 0), 0),
+      2
+    );
+
+    const cumEntries = allEntries.filter((e) => e.workDate <= reportDate);
+    const todayEntries = allEntries.filter((e) => e.workDate === reportDate);
+
+    const calcValue = (list: any[]) =>
+      list.reduce((s, e) => {
+        const act = activityById.get(String(e.activityId));
+        return s + Number(e.actualAchievedQty ?? e.achievedToday ?? 0) * Number(act?.unitRate || 0);
+      }, 0);
+
+    const todayValueInr = roundToPrecision(calcValue(todayEntries), 2);
+    const cumulativeValueInr = roundToPrecision(calcValue(cumEntries), 2);
+    const todayValueLakh = roundToPrecision(todayValueInr / 100000, 2);
+    const cumulativeValueLakh = roundToPrecision(cumulativeValueInr / 100000, 2);
+    const overallProgressPct =
+      totalBoqValueInr > 0 ? roundToPrecision((cumulativeValueInr / totalBoqValueInr) * 100, 2) : 0;
+
+    // Schedule elapsed calculation
+    let scheduleInfo = {
+      isConfigured: false,
+      startDate: null as string | null,
+      targetCompletionDate: null as string | null,
+      timeElapsedPct: null as number | null,
+      statusLabel: 'Schedule Not Configured',
+    };
+    if (project.schedule?.startDate && project.schedule?.targetCompletionDate) {
+      const startMs = new Date(`${project.schedule.startDate}T00:00:00Z`).getTime();
+      const endMs = new Date(`${project.schedule.targetCompletionDate}T00:00:00Z`).getTime();
+      const repMs = new Date(`${reportDate}T00:00:00Z`).getTime();
+      if (endMs >= startMs) {
+        const totalDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+        const elapsedDays = Math.max(0, Math.min(totalDays, Math.round((repMs - startMs) / 86400000) + 1));
+        const timeElapsedPct = roundToPrecision((elapsedDays / totalDays) * 100, 1);
+        const diff = overallProgressPct - timeElapsedPct;
+        const statusLabel =
+          diff >= 1 ? 'Ahead of schedule' : diff <= -1 ? 'Behind schedule' : 'On schedule';
+        scheduleInfo = {
+          isConfigured: true,
+          startDate: project.schedule.startDate,
+          targetCompletionDate: project.schedule.targetCompletionDate,
+          timeElapsedPct,
+          statusLabel,
+        };
+      }
+    }
+
+    // Build ordered activity rows matching DPR Activity List sequence (+ any other active BOQ items like 1A / Direct supply)
+    const coveredCodes = new Set<string>();
+    interface SummaryActivityRow {
+      seq: number;
+      label: string;
+      boqSNo: string;
+      unit: ActivityUnit;
+      todayQty: number;
+      cumulativeQty: number;
+      boqTargetQty: number;
+      percentDone: number;
+      note?: string;
+    }
+
+    const activityRows: SummaryActivityRow[] = [];
+    let seqNo = 1;
+
+    for (const m of BFHL_DPR_ACTIVITY_MAPPINGS) {
+      const act = activityByCode.get(m.boqCode);
+      if (!act) continue;
+      coveredCodes.add(act.code);
+      const prec = getPrecisionForUnit(act.unit);
+
+      const isSharedTack = act.code === 'TACK_COAT_RS1';
+      const matchEntry = (e: any) => {
+        if (String(e.activityId) !== String(act._id)) return false;
+        if (!isSharedTack) return true;
+        // Split Tack coat into Before DBM vs Before Wearing Course cleanly using dprActivityLabel when present
+        const lbl = String(e.dprActivityLabel || '').toLowerCase();
+        if (m.dprActivity.toLowerCase().includes('dbm')) {
+          return lbl ? lbl.includes('dbm') : true;
+        }
+        return lbl.includes('wearing');
+      };
+
+      const todayQty = roundToPrecision(
+        todayEntries
+          .filter(matchEntry)
+          .reduce((s, e) => s + Number(e.actualAchievedQty ?? e.achievedToday ?? 0), 0),
+        prec
+      );
+      const cumulativeQty = roundToPrecision(
+        cumEntries
+          .filter(matchEntry)
+          .reduce((s, e) => s + Number(e.actualAchievedQty ?? e.achievedToday ?? 0), 0),
+        prec
+      );
+      const boqTargetQty = roundToPrecision(Number(act.boqTargetQty || 0), prec);
+      const percentDone =
+        boqTargetQty > 0 ? roundToPrecision((cumulativeQty / boqTargetQty) * 100, 2) : 0;
+
+      activityRows.push({
+        seq: seqNo++,
+        label: m.dprActivity,
+        boqSNo: act.boqSNo,
+        unit: act.unit,
+        todayQty,
+        cumulativeQty,
+        boqTargetQty,
+        percentDone,
+        note: m.note,
+      });
+    }
+
+    // Also include remaining BOQ activities (1A – Milling: Up to 100 mm & direct supply items) so 100% of BOQ scope is visible
+    for (const act of activities) {
+      if (coveredCodes.has(act.code)) continue;
+      const prec = getPrecisionForUnit(act.unit);
+      const todayQty = roundToPrecision(
+        todayEntries
+          .filter((e) => String(e.activityId) === String(act._id))
+          .reduce((s, e) => s + Number(e.actualAchievedQty ?? e.achievedToday ?? 0), 0),
+        prec
+      );
+      const cumulativeQty = roundToPrecision(
+        cumEntries
+          .filter((e) => String(e.activityId) === String(act._id))
+          .reduce((s, e) => s + Number(e.actualAchievedQty ?? e.achievedToday ?? 0), 0),
+        prec
+      );
+      const boqTargetQty = roundToPrecision(Number(act.boqTargetQty || 0), prec);
+      activityRows.push({
+        seq: seqNo++,
+        label: act.shortName,
+        boqSNo: act.boqSNo,
+        unit: act.unit,
+        todayQty,
+        cumulativeQty,
+        boqTargetQty,
+        percentDone: boqTargetQty > 0 ? roundToPrecision((cumulativeQty / boqTargetQty) * 100, 2) : 0,
+      });
+    }
+
+    const todayWorkDetails = todayEntries.map((e: any, idx: number) => {
+      const act = activityById.get(String(e.activityId));
+      const unit = (act?.unit || e.unit || 'Sqmt') as ActivityUnit;
+      const prec = getPrecisionForUnit(unit);
+      return {
+        sNo: idx + 1,
+        workEntryId: String(e._id),
+        boqSNo: act?.boqSNo || e.boqSNo || '',
+        activityLabel: e.dprActivityLabel || act?.shortName || e.activityShortName || '',
+        unit,
+        side: e.side,
+        lane: e.lane,
+        fromChainageM: Number(e.fromChainageM || 0),
+        toChainageM: Number(e.toChainageM || 0),
+        fromChainageText: formatChainageKmText(Number(e.fromChainageM || 0)),
+        toChainageText: formatChainageKmText(Number(e.toChainageM || 0)),
+        lengthM: Number(e.lengthM || 0),
+        avgWidthM: e.actualWidthM ?? e.widthM ?? null,
+        thicknessMm: e.thicknessMm ?? null,
+        qty: roundToPrecision(Number(e.actualAchievedQty ?? e.achievedToday ?? 0), prec),
+        source: e.source || 'TEAM_LEAD_INPUT',
+        teamLeadName:
+          e.source === 'EXCEL_IMPORT'
+            ? e.sourceTeamLeadLabel || 'Excel DPR Import'
+            : e.teamLeadId?.fullName || 'Team Lead',
+        remarks: e.actualRemarks || e.remarks || '',
+      };
+    });
+
+    // Generate clean ready-to-share WhatsApp Daily Progress message
+    const workedRows = activityRows.filter((r) => r.todayQty > 0 || r.cumulativeQty > 0);
+    const waLines: string[] = [
+      `*BFHL - Baharampore-Farakka Section (NH-12)*`,
+      `*Daily Progress Summary (${reportDate})*`,
+      `Today's Value: Rs ${todayValueLakh.toFixed(2)} Lakh | Cumulative: Rs ${cumulativeValueLakh.toFixed(2)} Lakh`,
+      `Overall BOQ Value Progress: ${overallProgressPct.toFixed(2)}%${
+        scheduleInfo.isConfigured
+          ? ` | Time Elapsed: ${scheduleInfo.timeElapsedPct}% (${scheduleInfo.statusLabel})`
+          : ''
+      }`,
+      ``,
+      `*Today's Work Entries (${todayWorkDetails.length}):*`,
+    ];
+
+    if (todayWorkDetails.length === 0) {
+      waLines.push(`- No executed work recorded on ${reportDate}.`);
+    } else {
+      for (const w of todayWorkDetails) {
+        waLines.push(
+          `${w.sNo}. [${w.boqSNo}] ${w.activityLabel} | ${w.side} (${w.lane}) | ${w.fromChainageText} to ${w.toChainageText} (${w.lengthM}m) = ${w.qty} ${w.unit}`
+        );
+      }
+    }
+
+    waLines.push(``);
+    waLines.push(`*Cumulative Activity Progress:*`);
+    for (const r of workedRows) {
+      waLines.push(
+        `- [${r.boqSNo}] ${r.label}: ${r.cumulativeQty} / ${r.boqTargetQty} ${r.unit} (${r.percentDone}%)`
+      );
+    }
+    waLines.push(
+      ``,
+      `*Note: Both tack-coat activities share BOQ Item 14 (246,672 Sqmt); % shown is each activity's share.*`
+    );
+
+    return {
+      reportDate,
+      availableDates,
+      project: {
+        name: project.name,
+        section: project.section,
+        state: project.state,
+        corridorText: `NH-12 (Km ${(project.corridor.startChainageM / 1000).toFixed(3)}–${(
+          project.corridor.endChainageM / 1000
+        ).toFixed(3)})`,
+        schedule: scheduleInfo,
+      },
+      kpis: {
+        todayEntriesCount: todayWorkDetails.length,
+        todayValueInr,
+        todayValueLakh,
+        cumulativeValueInr,
+        cumulativeValueLakh,
+        totalBoqValueInr,
+        overallProgressPct,
+        totalExecutedEntriesToDate: cumEntries.length,
+      },
+      activityRows,
+      todayWorkDetails,
+      tackCoatSharedNote:
+        '* Both tack-coat activities share BOQ item 14 (BOQ qty 246,672 Sqmt); % shown is each activity’s share.',
+      whatsappText: waLines.join('\n'),
       generatedAt: new Date().toISOString(),
     };
   }

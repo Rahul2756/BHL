@@ -121,10 +121,10 @@ export const ReportGisMiniMap: React.FC<ReportGisMiniMapProps> = ({ entry }) => 
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5 w-full max-w-full min-w-0 overflow-hidden">
       <div
         ref={containerRef}
-        className="w-full h-56 rounded-lg border border-emerald-800/30 overflow-hidden bg-slate-900"
+        className="w-full max-w-full h-56 rounded-lg border border-emerald-800/30 overflow-hidden relative bg-slate-900"
       />
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-600">
         <span className="inline-flex items-center gap-1">

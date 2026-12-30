@@ -266,18 +266,30 @@ export class SpatialAlignmentService {
         (p) => p.photoType === 'AFTER' && p.uploadStatus === 'NOT_AVAILABLE'
       );
 
-      let gpsStatus: 'VERIFIED' | 'PENDING_ALIGNMENT' | 'REJECTED' | 'UNAVAILABLE' =
-        'UNAVAILABLE';
+      let gpsStatus:
+        | 'VERIFIED'
+        | 'PENDING_ALIGNMENT'
+        | 'REJECTED'
+        | 'OUT_OF_RANGE_TESTING_ONLY'
+        | 'UNAVAILABLE' = 'UNAVAILABLE';
       const uploadedWithVer = [...afterUploaded, ...beforeUploaded];
       for (const ph of uploadedWithVer) {
         const res = ph.gpsVerification?.verificationResult;
         if (res === 'VERIFIED') gpsMarkerStats.verifiedCount += 1;
         else if (res === 'PENDING_ALIGNMENT') gpsMarkerStats.pendingAlignmentCount += 1;
-        else if (res === 'REJECTED') gpsMarkerStats.rejectedCount += 1;
+        else if (res === 'REJECTED' || res === 'OUT_OF_RANGE_TESTING_ONLY') {
+          gpsMarkerStats.rejectedCount += 1;
+        }
       }
 
       if (uploadedWithVer.some((p) => p.gpsVerification?.verificationResult === 'REJECTED')) {
         gpsStatus = 'REJECTED';
+      } else if (
+        uploadedWithVer.some(
+          (p) => p.gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+        )
+      ) {
+        gpsStatus = 'OUT_OF_RANGE_TESTING_ONLY';
       } else if (
         uploadedWithVer.some((p) => p.gpsVerification?.verificationResult === 'VERIFIED')
       ) {
@@ -417,8 +429,15 @@ export class SpatialAlignmentService {
         stripState,
         remarks: e.actualRemarks || e.plannedRemarks || e.remarks || '',
         teamLeadId: tlPop?._id ? tlPop._id.toString() : String(e.teamLeadId),
-        teamLeadName: tlPop?.fullName || 'Unknown Team Lead',
-        teamLeadUsername: tlPop?.username || '',
+        teamLeadName:
+          (e as any).source === 'EXCEL_IMPORT'
+            ? (e as any).sourceTeamLeadLabel || 'Excel DPR Import'
+            : tlPop?.fullName || 'Unknown Team Lead',
+        teamLeadUsername: (e as any).source === 'EXCEL_IMPORT' ? 'excel.import' : tlPop?.username || '',
+        source: (e as any).source || 'TEAM_LEAD_INPUT',
+        dprActivityLabel: (e as any).dprActivityLabel || null,
+        thicknessMm: (e as any).thicknessMm ?? null,
+        reconciliationStatus: (e as any).reconciliationStatus || 'UNAMBIGUOUS',
         gpsStatus,
         realGpsMarker,
         beforePhotos: beforeUploaded.map((p) => ({

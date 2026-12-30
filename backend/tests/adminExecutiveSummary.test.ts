@@ -290,10 +290,10 @@ describe('BFHL Admin Executive Summary API - Integration Suite', () => {
     expect(data.project.workIntervalsSummary.rhsLengthKm).toBe(5.7);
     expect(data.project.workIntervalsSummary.lhsLengthKm).toBe(1);
 
-    // BOQ Overview: 24 activities (15 Main, 9 Misc), Rs 29,35,22,024.25
+    // BOQ Overview: 24 activities (16 Main, 8 Misc), Rs 29,35,22,024.25
     expect(data.boqOverview.totalActivities).toBe(24);
-    expect(data.boqOverview.mainCount).toBe(15);
-    expect(data.boqOverview.miscCount).toBe(9);
+    expect(data.boqOverview.mainCount).toBe(16);
+    expect(data.boqOverview.miscCount).toBe(8);
     expect(data.boqOverview.totalBoqValueInr).toBe(293522024.25);
 
     // Achieved INR = Milling1(700*86=60,200) + TackCoat(500*13=6,500) + Cement(800*8025=6,420,000) = 6,486,700
@@ -374,7 +374,7 @@ describe('BFHL Admin Executive Summary API - Integration Suite', () => {
 
     // Enriched workEntries with paired photo proofs and honest GPS PENDING_ALIGNMENT status
     expect(data.workEntries.length).toBe(4);
-    const millingEntry = data.workEntries.find((w: any) => w.activityShortName === 'Milling1');
+    const millingEntry = data.workEntries.find((w: any) => w.boqSNo === '1A');
     expect(millingEntry.gpsStatus).toBe('PENDING_ALIGNMENT');
     expect(millingEntry.beforePhotos.length).toBe(1);
     expect(millingEntry.afterPhotos.length).toBe(0);
@@ -409,13 +409,13 @@ describe('BFHL Admin Executive Summary API - Integration Suite', () => {
     expect(rhsRes.body.data.submissionCounts.total).toBe(2);
     expect(rhsRes.body.data.boqOverview.filteredAchievedValueInr).toBe(66700);
 
-    // Filter by activityType=Main -> applicable BOQ value is Main only (250,109,034.25), total BOQ value remains 293,522,024.25
+    // Filter by activityType=Main -> applicable BOQ value is Main only (256,949,034.25 including #10 Geocomposite 6,840,000), total BOQ value remains 293,522,024.25
     const mainRes = await request(app)
       .get('/api/admin/executive-summary?activityType=Main')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(mainRes.status).toBe(200);
     expect(mainRes.body.data.boqOverview.totalBoqValueInr).toBe(293522024.25);
-    expect(mainRes.body.data.boqOverview.applicableBoqValueInr).toBe(250109034.25);
+    expect(mainRes.body.data.boqOverview.applicableBoqValueInr).toBe(256949034.25);
     expect(mainRes.body.data.boqOverview.filteredAchievedValueInr).toBe(66700);
   });
 });

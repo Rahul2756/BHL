@@ -11,9 +11,16 @@ export interface AppConfig {
   jwtSecret: string;
   jwtExpiresIn: string;
   photoStorageDir: string;
+  ieDocumentsDir: string;
   bfhlAlignmentFilePath: string;
   gpsMaxDistanceM: number;
   gpsMaxAccuracyM: number;
+  gpsTestingModeEnabled: boolean;
+  cloudinaryCloudName: string;
+  cloudinaryApiKey: string;
+  cloudinaryApiSecret: string;
+  cloudinaryDeliveryType: 'authenticated' | 'upload' | 'private';
+  cloudinaryFolderPrefix: string;
 }
 
 const rawOrigins = process.env.CORS_ORIGIN || 'http://localhost:5174,http://localhost:5173,http://localhost:3000';
@@ -67,6 +74,17 @@ export function validateJwtSecret(rawSecret: string | undefined, nodeEnv: string
 const nodeEnv = process.env.NODE_ENV || 'development';
 const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/bfhl_field_portal';
 
+/**
+ * Strict 100 m GPS verification is mandatory across all environments (dev/test/production).
+ * Temporary development testing-mode bypass is permanently disabled.
+ */
+export function resolveGpsTestingModeEnabled(
+  _currentNodeEnv: string = process.env.NODE_ENV || nodeEnv,
+  _rawFlag: string | undefined = process.env.GPS_TESTING_MODE
+): boolean {
+  return false;
+}
+
 // Guardrail: prevent accidental connection to the NH-334 reference database
 if (mongoUri.toLowerCase().includes('nh334')) {
   throw new Error(
@@ -85,7 +103,23 @@ export const config: AppConfig = {
     process.cwd(),
     process.env.PHOTO_STORAGE_DIR || 'uploads/work-photos'
   ),
+  ieDocumentsDir: path.resolve(
+    process.cwd(),
+    process.env.IE_DOCUMENTS_DIR || 'uploads/ie-documents'
+  ),
   bfhlAlignmentFilePath: (process.env.BFHL_ALIGNMENT_FILE_PATH || '').trim(),
   gpsMaxDistanceM: Number(process.env.GPS_MAX_DISTANCE_M) > 0 ? Number(process.env.GPS_MAX_DISTANCE_M) : 100,
   gpsMaxAccuracyM: Number(process.env.GPS_MAX_ACCURACY_M) > 0 ? Number(process.env.GPS_MAX_ACCURACY_M) : 150,
+  gpsTestingModeEnabled: resolveGpsTestingModeEnabled(nodeEnv),
+  cloudinaryCloudName: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+  cloudinaryApiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
+  cloudinaryApiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+  cloudinaryDeliveryType:
+    process.env.CLOUDINARY_DELIVERY_TYPE === 'upload' ||
+    process.env.CLOUDINARY_DELIVERY_TYPE === 'private'
+      ? process.env.CLOUDINARY_DELIVERY_TYPE
+      : 'authenticated',
+  cloudinaryFolderPrefix: (process.env.CLOUDINARY_FOLDER_PREFIX || 'bfhl/work-photos')
+    .trim()
+    .replace(/^\/+|\/+$/g, ''),
 };

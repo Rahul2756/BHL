@@ -7,6 +7,7 @@ import {
   IActivity,
   Project,
   IProject,
+  Rfi,
   WorkEntryAuditLog,
   WorkPhoto,
   QualityInspectionChecklist,
@@ -16,6 +17,9 @@ import { CreateWorkEntryInput, UpdateWorkEntryInput } from '../validators/workEn
 import { KeyedMutex } from '../utils/mutex';
 import { ensureBfhlMasterData } from '../utils/seedBfhlMaster';
 import { calculateActivityQuantity, formatChainageKmText } from '../utils/quantityCalculator';
+import { BillingService } from './billing.service';
+import { PhotoService } from './photo.service';
+import { RfiService } from './rfi.service';
 
 export function getIndiaBusinessDateStr(now: Date = new Date()): string {
   const formatter = new Intl.DateTimeFormat('en-CA', {
@@ -91,6 +95,25 @@ export class WorkEntryService {
       return enteredQty;
     }
 
+    // For VOLUME_L_W_D whose BOQ rule is still PENDING_CONFIRMATION, accept explicit verified enteredQty
+    // without inventing missing width/depth, while computing L x W x D if all dimensions are supplied.
+    if (
+      activity.measurementRuleStatus === 'PENDING_CONFIRMATION' &&
+      activity.measurementFormula === 'VOLUME_L_W_D' &&
+      (widthM === null || widthM === undefined || depthM === null || depthM === undefined)
+    ) {
+      if (
+        typeof enteredQty === 'number' &&
+        Number.isFinite(enteredQty) &&
+        (stage === 'BEFORE' ? enteredQty > 0 : enteredQty >= 0)
+      ) {
+        return enteredQty;
+      }
+      throw new Error(
+        `${activity.shortName} measurement rule is pending BOQ confirmation. Enter verified quantity (${activity.unit}) or provide both width and depth.`
+      );
+    }
+
     if (activity.requiresWidth && (typeof widthM !== 'number' || !Number.isFinite(widthM) || widthM <= 0)) {
       throw new Error(`Width (m) is required and must be greater than 0 for ${activity.shortName} (${activity.unit}).`);
     }
@@ -126,6 +149,27 @@ export class WorkEntryService {
     const project = await this.resolveProject(input.projectId);
     const activity = await this.resolveActivity(input.activityId);
     this.validateSideAndLane(project, input.side, input.lane);
+
+    let linkedRfi: { _id: mongoose.Types.ObjectId; rfiNumber: string } | null = null;
+    if (input.rfiId) {
+      const rfiDoc = await Rfi.findOne({ _id: input.rfiId, isDeleted: { $ne: true } }).lean();
+      if (!rfiDoc) {
+        const err = new Error('Linked RFI record was not found.');
+        (err as any).statusCode = 404;
+        throw err;
+      }
+      if (rfiDoc.projectId.toString() !== project._id.toString()) {
+        const err = new Error('Linked RFI belongs to a different project.');
+        (err as any).statusCode = 403;
+        throw err;
+      }
+      if (author.role === 'team_lead' && rfiDoc.teamLeadId.toString() !== author.id) {
+        const err = new Error('Forbidden: You can only link daily work entries to your own RFI.');
+        (err as any).statusCode = 403;
+        throw err;
+      }
+      linkedRfi = { _id: rfiDoc._id, rfiNumber: rfiDoc.rfiNumber };
+    }
 
     const plannedLenM = input.toChainageM - input.fromChainageM;
     const computedPlannedQty = this.validateActivityMeasurements(
@@ -172,13 +216,25 @@ export class WorkEntryService {
         throw error;
       }
 
-      const isMorningPlan = input.status === 'PLANNED' || input.entryStage === 'BEFORE';
+      const isMorningPlan =
+        (input.status === 'PLANNED' || !input.status) &&
+        (input.entryStage === 'BEFORE' || !input.entryStage);
+      if (!isMorningPlan) {
+        const err = new Error(
+          'BEFORE WORK PHOTO REQUIRED: New entries must start with Morning Plan + Before Work live camera photo before submitting Evening Actual Work.'
+        );
+        (err as any).statusCode = 422;
+        (err as any).code = 'BEFORE_WORK_PHOTO_REQUIRED';
+        throw err;
+      }
 
       const entryData: Partial<IDailyWorkEntry> = {
         projectId: project._id,
         teamLeadId: new mongoose.Types.ObjectId(author.id),
         createdById: new mongoose.Types.ObjectId(author.id),
         workDate: input.workDate,
+        rfiId: linkedRfi ? linkedRfi._id : null,
+        rfiNumber: linkedRfi ? linkedRfi.rfiNumber : null,
         activityId: activity._id,
         activityType: activity.activityType,
         activityShortName: activity.shortName,
@@ -214,6 +270,20 @@ export class WorkEntryService {
 
       const entry = new DailyWorkEntry(entryData);
       await entry.save();
+      if (linkedRfi) {
+        await RfiService.linkWorkEntryToRfi({
+          rfiId: linkedRfi._id,
+          workEntryId: entry._id,
+          workDate: entry.workDate,
+          activityShortName: entry.activityShortName,
+          fromChainageText: formatChainageKmText(entry.fromChainageM),
+          toChainageText: formatChainageKmText(entry.toChainageM),
+          actor: author,
+        });
+      }
+      if (entry.entryStage === 'COMPLETED') {
+        await BillingService.syncWorkEntryBilling(entry, author, { isEdit: false });
+      }
       return { entry };
     });
   }
@@ -221,9 +291,31 @@ export class WorkEntryService {
   public static async attachPhotoSummaries(entries: any[]): Promise<any[]> {
     if (entries.length === 0) return entries;
     const ids = entries.map((e) => e._id);
-    const photos = await WorkPhoto.find({ workEntryId: { $in: ids } })
-      .select('workEntryId photoType uploadStatus unavailableReason gpsVerification')
-      .lean();
+    const rfiIds = Array.from(
+      new Set(entries.map((e) => e.rfiId).filter(Boolean).map((id) => String(id)))
+    );
+    const [photos, linkedRfis] = await Promise.all([
+      WorkPhoto.find({ workEntryId: { $in: ids } })
+        .select('workEntryId photoType uploadStatus unavailableReason gpsVerification')
+        .lean(),
+      rfiIds.length > 0
+        ? Rfi.find({ _id: { $in: rfiIds }, isDeleted: { $ne: true } })
+            .select('_id rfiNumber status submissionDate comparisonSummary originalDocument.originalFileName')
+            .lean()
+        : Promise.resolve([]),
+    ]);
+
+    const rfiMap = new Map<string, any>();
+    for (const r of linkedRfis as any[]) {
+      rfiMap.set(String(r._id), {
+        _id: String(r._id),
+        rfiNumber: r.rfiNumber,
+        status: r.status,
+        submissionDate: r.submissionDate,
+        comparisonStatus: r.comparisonSummary?.status || 'NOT_APPLICABLE',
+        originalFileName: r.originalDocument?.originalFileName || '',
+      });
+    }
 
     const byEntry = new Map<string, any[]>();
     for (const p of photos) {
@@ -246,12 +338,27 @@ export class WorkEntryService {
       const gpsPendingAlignmentCount = list.filter(
         (p) => p.uploadStatus === 'UPLOADED' && p.gpsVerification?.verificationResult === 'PENDING_ALIGNMENT'
       ).length;
+      const gpsOutOfRangeTestingCount = list.filter(
+        (p) =>
+          p.uploadStatus === 'UPLOADED' &&
+          p.gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+      ).length;
 
-      const beforeSatisfied = beforeUploaded.length > 0 || !!beforeUnavailable;
-      const afterSatisfied = afterUploaded.length > 0 || !!afterUnavailable;
+      const beforeVerifiedCount = beforeUploaded.filter(
+        (p) => p.gpsVerification?.verificationResult === 'VERIFIED'
+      ).length;
+      const afterVerifiedCount = afterUploaded.filter(
+        (p) => p.gpsVerification?.verificationResult === 'VERIFIED'
+      ).length;
+      const beforeSatisfied = beforeVerifiedCount > 0;
+      const afterSatisfied = afterVerifiedCount > 0;
+
+      const plain = typeof e.toObject === 'function' ? e.toObject({ virtuals: true }) : e;
+      const rfiSummary = plain.rfiId ? rfiMap.get(String(plain.rfiId)) || null : null;
 
       return {
-        ...(typeof e.toObject === 'function' ? e.toObject({ virtuals: true }) : e),
+        ...plain,
+        rfiSummary,
         photoSummary: {
           beforeCount: beforeUploaded.length,
           beforeUnavailable: !!beforeUnavailable,
@@ -261,6 +368,7 @@ export class WorkEntryService {
           afterSatisfied,
           gpsVerifiedCount,
           gpsPendingAlignmentCount,
+          gpsOutOfRangeTestingCount,
           overallStatus:
             beforeSatisfied && afterSatisfied
               ? 'COMPLETE'
@@ -517,6 +625,11 @@ export class WorkEntryService {
       this.validateActivityMeasurements(activity, plannedLen, plannedW, plannedD, plannedQ, 'BEFORE');
     }
 
+    // Mandatory live camera + strict 100 m GPS verification before finalizing actual work submission
+    if (isActualSubmission) {
+      await PhotoService.assertStrictPhotosForCompletion(entry, targetFromCh, targetToCh);
+    }
+
     // Quality Inspection Checklist gate (only if configured on the Activity Master)
     if (activity.checklistTemplateKey && isActualSubmission) {
       const checklist = await QualityInspectionChecklist.findOne({ workEntryId: entry._id }).lean();
@@ -677,6 +790,11 @@ export class WorkEntryService {
 
       await entry.save();
       await auditLog.save();
+      await BillingService.syncWorkEntryBilling(entry, editor, {
+        isEdit: Boolean(input.editReason && input.editReason.trim().length > 0),
+        reason: input.editReason,
+      });
+      await RfiService.syncRfiStatusForEntry(entry.rfiId);
 
       const [enriched] = await this.attachPhotoSummaries([entry]);
       return { entry: enriched, auditLogId: auditLog._id.toString() };
@@ -764,6 +882,8 @@ export class WorkEntryService {
 
     await entry.save();
     await auditLog.save();
+    await BillingService.handleWorkEntryArchived(entry, user, deletionReason.trim());
+    await RfiService.syncRfiStatusForEntry(entry.rfiId);
 
     return { entry, auditLogId: auditLog._id.toString() };
   }

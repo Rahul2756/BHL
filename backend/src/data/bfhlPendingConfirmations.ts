@@ -47,19 +47,25 @@ export const BFHL_PENDING_CONFIRMATIONS: PendingConfirmationItem[] = [
   {
     id: 'BOQ_ACTIVITY_TYPE_SIGNOFF',
     category: 'ACTIVITY_CLASSIFICATION',
-    title: 'Sign-off on Excel Activity Type & Duplicate Short-Name Clarification',
+    title: 'Confirmed Main / Miscellaneous Activity Classification & Names',
     description:
-      'UpdatedBOQ already maps all 24 active items to Main (15) and "Mecellenious" (9, normalized to Miscellaneous). Item 12 (Glass fibre grid) uses short name "CTB" while Item 11 uses "CTSB".',
+      'UpdatedBOQ maps all 24 active items across Main (16, including Item 10 High-Performance Horizontal Drainage Geocomposite above GSB, Item 11 CTB, Item 12 Glass Fibre Grid over CTB, Item 16 DBM RAP, and Item 17 DBM PMB) and Miscellaneous (8).',
     currentBehavior:
-      'Exact BOQ short names and Main/Miscellaneous groupings are loaded from UpdatedBOQ without inventing classifications.',
-    impactedItems: ['Milling1..PCC M-15 dropdown mapping', 'Item 11 CTSB vs Item 12 CTB'],
+      'Exact BOQ classifications, targets, and updated short names are synchronized with UpdatedBOQ.',
+    impactedItems: [
+      'High-Performance Horizontal Drainage Geocomposite above GSB (#10)',
+      'CTB (#11)',
+      'Glass Fibre Grid over CTB (#12)',
+      'DBM RAP (#16)',
+      'DBM PMB (#17)',
+    ],
   },
   {
     id: 'ACTIVITY_MEASUREMENT_RULES',
     category: 'MEASUREMENT_RULES',
     title: 'Design Width & Thickness Constraints per BOQ Activity',
     description:
-      'Only a few BOQ lines state explicit thickness/width (e.g. Item 7: 75 mm / 9.5 m; Item 19 BC PMB: 30 mm). Approved layer thickness options and allowed widths for Milling1/2, DBM, BC RAP, SMA, CTSB, GSB, Shoulders, and PCC M-15 need confirmation.',
+      'Only a few BOQ lines state explicit thickness/width (e.g. Item 7: 75 mm / 9.5 m; Item 19 BC PMB: 30 mm). Approved layer thickness options and allowed widths for Milling 1A/1B, DBM RAP, DBM PMB, BC RAP, SMA, CTB, GSB, Shoulders, and PCC M-15 need confirmation.',
     currentBehavior:
       'Sqmt uses Length × Width, Cum uses Length × Width × Depth (m), and MT uses Direct Entered Quantity. Unconfirmed dimensions remain editable positive numbers without arbitrary NH-334 defaults.',
     impactedItems: ['All Sqmt and Cum BOQ items'],
@@ -69,9 +75,18 @@ export const BFHL_PENDING_CONFIRMATIONS: PendingConfirmationItem[] = [
     category: 'QUALITY_CHECKLISTS',
     title: 'BFHL Activity-Specific Quality Inspection Checklists',
     description:
-      'Whether BC/DBM checklists apply identically to BC RAP, BC PMB, DBM RAP, and DBM, and whether separate checklists are required for SMA, CTSB, CTB, GSB, Prime coat, Tack coat, or PCC M-15 is pending confirmation.',
+      'Whether BC/DBM checklists apply identically to BC RAP, BC PMB, DBM RAP, and DBM PMB, and whether separate checklists are required for SMA, CTB, Glass Fibre Grid over CTB, GSB, Prime coat, Tack coat, or PCC M-15 is pending confirmation.',
     currentBehavior:
-      'Provisional BC checklist applies to BC RAP / BC PMB and provisional DBM checklist applies to DBM RAP / DBM via configurable ChecklistTemplate records; other activities are not forced through BC/DBM checklists.',
-    impactedItems: ['BC RAP', 'BC PMB', 'DBM RAP', 'DBM', 'SMA', 'CTSB', 'CTB', 'GSB'],
+      'Provisional BC checklist applies to BC RAP / BC PMB and provisional DBM checklist applies to DBM RAP / DBM PMB via configurable ChecklistTemplate records; other activities are not forced through BC/DBM checklists.',
+    impactedItems: [
+      'BC RAP',
+      'BC PMB',
+      'DBM RAP',
+      'DBM PMB',
+      'SMA',
+      'CTB',
+      'Glass Fibre Grid over CTB',
+      'GSB',
+    ],
   },
 ];

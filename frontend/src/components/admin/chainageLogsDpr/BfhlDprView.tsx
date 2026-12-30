@@ -117,21 +117,21 @@ export const BfhlDprView: React.FC<BfhlDprViewProps> = ({
           </button>
 
           {dprMode === 'SINGLE_DAY' && (
-            <div className="inline-flex items-center gap-2 ml-1">
-              <Calendar className="w-3.5 h-3.5 text-cyan-300" />
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+              <Calendar className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
               <input
                 type="date"
                 value={selectedDate || data?.selectedDate || ''}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 aria-label="Select Single-Day DPR Date"
-                className="px-2.5 py-1 rounded-lg bg-[#040912] border border-white/15 text-xs font-mono text-white"
+                className="min-w-0 flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg bg-[#040912] border border-white/15 text-xs font-mono text-white"
               />
               {data && data.availableDates.length > 0 && (
                 <select
                   value={selectedDate || data.selectedDate || ''}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   aria-label="Quick select date with records"
-                  className="px-2.5 py-1 rounded-lg bg-[#040912] border border-white/15 text-xs font-mono text-cyan-200"
+                  className="min-w-0 max-w-full flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg bg-[#040912] border border-white/15 text-xs font-mono text-cyan-200 truncate"
                 >
                   {data.availableDates.map((d) => (
                     <option key={d} value={d}>

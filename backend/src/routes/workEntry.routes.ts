@@ -11,6 +11,7 @@ workEntryRouter.use('/:entryId/photos', photoRouter);
 workEntryRouter.use('/:entryId/checklist', checklistRouter);
 
 workEntryRouter.get('/dashboard-summary', WorkEntryController.getDashboardSummary);
+workEntryRouter.post('/verify-gps', WorkEntryController.verifyGps);
 workEntryRouter.post('/', WorkEntryController.createEntry);
 workEntryRouter.get('/', WorkEntryController.listEntries);
 workEntryRouter.get('/:id', WorkEntryController.getEntryById);

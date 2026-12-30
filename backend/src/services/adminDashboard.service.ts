@@ -480,7 +480,12 @@ export class AdminDashboardService {
                       {
                         $and: [
                           { $eq: ['$uploadStatus', 'UPLOADED'] },
-                          { $eq: ['$gpsVerification.verificationResult', 'REJECTED'] },
+                          {
+                            $in: [
+                              '$gpsVerification.verificationResult',
+                              ['REJECTED', 'OUT_OF_RANGE_TESTING_ONLY'],
+                            ],
+                          },
                         ],
                       },
                       1,
@@ -1224,16 +1229,27 @@ export class AdminDashboardService {
       );
 
       const uploadedPhotos = [...beforePhotos, ...afterPhotos];
-      let gpsStatus: 'VERIFIED' | 'PENDING_ALIGNMENT' | 'REJECTED' | 'UNAVAILABLE' = 'UNAVAILABLE';
-      if (uploadedPhotos.some((p) => p.gpsVerification?.verificationResult === 'VERIFIED')) {
+      let gpsStatus:
+        | 'VERIFIED'
+        | 'PENDING_ALIGNMENT'
+        | 'REJECTED'
+        | 'OUT_OF_RANGE_TESTING_ONLY'
+        | 'UNAVAILABLE' = 'UNAVAILABLE';
+      if (uploadedPhotos.some((p) => p.gpsVerification?.verificationResult === 'REJECTED')) {
+        gpsStatus = 'REJECTED';
+      } else if (
+        uploadedPhotos.some(
+          (p) => p.gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+        )
+      ) {
+        gpsStatus = 'OUT_OF_RANGE_TESTING_ONLY';
+      } else if (uploadedPhotos.some((p) => p.gpsVerification?.verificationResult === 'VERIFIED')) {
         gpsStatus = 'VERIFIED';
       } else if (
         uploadedPhotos.some((p) => p.gpsVerification?.verificationResult === 'PENDING_ALIGNMENT') ||
         (entry.hasGps && !project.gpsConfig?.alignmentAvailable)
       ) {
         gpsStatus = 'PENDING_ALIGNMENT';
-      } else if (uploadedPhotos.some((p) => p.gpsVerification?.verificationResult === 'REJECTED')) {
-        gpsStatus = 'REJECTED';
       }
 
       const checklistRequired = Boolean(act?.checklistTemplateKey);
@@ -1265,8 +1281,15 @@ export class AdminDashboardService {
         unit: u,
         measurementFormula: entry.measurementFormula,
         teamLeadId: String(entry.teamLeadId),
-        teamLeadName: tl?.fullName || 'Team Lead',
-        teamLeadUsername: tl?.username || '',
+        teamLeadName:
+          (entry as any).source === 'EXCEL_IMPORT'
+            ? (entry as any).sourceTeamLeadLabel || 'Excel DPR Import'
+            : tl?.fullName || 'Team Lead',
+        teamLeadUsername: (entry as any).source === 'EXCEL_IMPORT' ? 'excel.import' : tl?.username || '',
+        source: (entry as any).source || 'TEAM_LEAD_INPUT',
+        dprActivityLabel: (entry as any).dprActivityLabel || null,
+        thicknessMm: (entry as any).thicknessMm ?? null,
+        reconciliationStatus: (entry as any).reconciliationStatus || 'UNAMBIGUOUS',
         side: entry.side,
         lane: entry.lane,
         fromChainageM: fromM,

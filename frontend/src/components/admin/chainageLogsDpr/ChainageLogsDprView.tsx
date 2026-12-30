@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { ActivityTypeCategory } from '../../../types/bfhl';
 import { ChainageLogsTable } from './ChainageLogsTable';
 import { BfhlDprView } from './BfhlDprView';
+import { WhatsAppSummaryPanel } from './WhatsAppSummaryPanel';
 import { WorkEntryDetailModal } from './WorkEntryDetailModal';
-import { ClipboardList, FileSpreadsheet } from 'lucide-react';
+import { ClipboardList, FileSpreadsheet, MessageSquareText } from 'lucide-react';
 
 interface GlobalFilterProps {
   startDate?: string;
@@ -23,7 +24,7 @@ export const ChainageLogsDprView: React.FC<ChainageLogsDprViewProps> = ({
   appliedFilters,
   refreshNonce,
 }) => {
-  const [subTab, setSubTab] = useState<'REGISTER' | 'DPR'>('REGISTER');
+  const [subTab, setSubTab] = useState<'REGISTER' | 'DPR' | 'WHATSAPP'>('REGISTER');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
 
   return (
@@ -45,30 +46,42 @@ export const ChainageLogsDprView: React.FC<ChainageLogsDprViewProps> = ({
         </div>
 
         {/* Sub-section Switcher */}
-        <div className="inline-flex items-center p-1 rounded-xl bg-[#040912] border border-white/10 gap-1">
+        <div className="flex flex-wrap sm:inline-flex items-center p-1 rounded-xl bg-[#040912] border border-white/10 gap-1 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setSubTab('REGISTER')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+            className={`flex-1 sm:flex-none justify-center min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
               subTab === 'REGISTER'
                 ? 'bg-[#00E599]/15 border border-[#00E599]/40 text-[#00E599]'
                 : 'text-slate-300 hover:text-white border border-transparent'
             }`}
           >
-            <ClipboardList className="w-3.5 h-3.5" />
-            Chainage Logs Register
+            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+            <span>Chainage Logs Register</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('DPR')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+            className={`flex-1 sm:flex-none justify-center min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
               subTab === 'DPR'
                 ? 'bg-[#00E599]/15 border border-[#00E599]/40 text-[#00E599]'
                 : 'text-slate-300 hover:text-white border border-transparent'
             }`}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            Daily &amp; Overall DPR
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+            <span>Daily &amp; Overall DPR</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('WHATSAPP')}
+            className={`flex-1 sm:flex-none justify-center min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              subTab === 'WHATSAPP'
+                ? 'bg-[#00E599]/15 border border-[#00E599]/40 text-[#00E599]'
+                : 'text-slate-300 hover:text-white border border-transparent'
+            }`}
+          >
+            <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
+            <span>WhatsApp Summary</span>
           </button>
         </div>
       </div>
@@ -80,12 +93,14 @@ export const ChainageLogsDprView: React.FC<ChainageLogsDprViewProps> = ({
           refreshNonce={refreshNonce}
           onSelectEntry={(id) => setSelectedEntryId(id)}
         />
-      ) : (
+      ) : subTab === 'DPR' ? (
         <BfhlDprView
           appliedFilters={appliedFilters}
           refreshNonce={refreshNonce}
           onSelectEntry={(id) => setSelectedEntryId(id)}
         />
+      ) : (
+        <WhatsAppSummaryPanel refreshNonce={refreshNonce} />
       )}
 
       {/* Full 7-Section Work Entry Detail Modal */}

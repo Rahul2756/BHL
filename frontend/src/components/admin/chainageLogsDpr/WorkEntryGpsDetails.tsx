@@ -33,6 +33,11 @@ export const WorkEntryGpsDetails: React.FC<WorkEntryGpsDetailsProps> = ({
             <Clock className="w-3 h-3" />
             PENDING_ALIGNMENT (Not Verified)
           </span>
+        ) : gpsDetails.status === 'OUT_OF_RANGE_TESTING_ONLY' ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-mono font-bold text-orange-300">
+            <ShieldAlert className="w-3 h-3" />
+            OUT_OF_RANGE – TESTING ONLY
+          </span>
         ) : gpsDetails.status === 'REJECTED' ? (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-[10px] font-mono font-bold text-rose-300">
             <ShieldAlert className="w-3 h-3" />

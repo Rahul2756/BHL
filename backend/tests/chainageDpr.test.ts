@@ -423,7 +423,7 @@ describe('BFHL Module 04 - Chainage Logs & DPR Integration Suite', () => {
     expect(res.status).toBe(200);
     const d = res.body.data;
 
-    expect(d.basicInfo.activityName).toBe('Milling1');
+    expect(d.basicInfo.activityName).toBe('1A – Milling: Up to a depth of 100 mm');
     expect(d.morningPlanned.plannedQty).toBe(700);
     expect(d.eveningActual.actualAchievedQty).toBe(700);
     expect(d.photos.before.status).toBe('UPLOADED');

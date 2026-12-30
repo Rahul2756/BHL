@@ -41,7 +41,7 @@ export const DprDetailedWorkRegister: React.FC<DprDetailedWorkRegisterProps> = (
                 <th className="py-2.5 px-3 whitespace-nowrap">To Ch.</th>
                 <th className="py-2.5 px-3 text-right">L (m)</th>
                 <th className="py-2.5 px-3 text-right">W (m)</th>
-                <th className="py-2.5 px-3 text-right">D (m)</th>
+                <th className="py-2.5 px-3 text-right">T (mm) / D (m)</th>
                 <th className="py-2.5 px-3">Unit</th>
                 <th className="py-2.5 px-3 text-right">Planned</th>
                 <th className="py-2.5 px-3 text-right">Actual</th>
@@ -61,12 +61,22 @@ export const DprDetailedWorkRegister: React.FC<DprDetailedWorkRegisterProps> = (
                   </td>
                   <td className="py-2 px-3 font-semibold text-white">
                     {r.activityShortName}
+                    {r.dprActivityLabel && r.dprActivityLabel !== r.activityShortName && (
+                      <span className="block text-[10px] font-normal text-cyan-200/80">
+                        DPR: {r.dprActivityLabel}
+                      </span>
+                    )}
                     <span className="block text-[10px] font-mono text-slate-400">
                       BOQ {r.boqSNo}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-slate-200 whitespace-nowrap">
-                    {r.teamLeadName}
+                    <span>{r.teamLeadName}</span>
+                    {r.source === 'EXCEL_IMPORT' && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-[9px] font-mono text-cyan-300">
+                        EXCEL
+                      </span>
+                    )}
                   </td>
                   <td className="py-2 px-3 font-mono text-white">{r.side}</td>
                   <td className="py-2 px-3 font-mono text-slate-300">{r.lane}</td>
@@ -83,7 +93,11 @@ export const DprDetailedWorkRegister: React.FC<DprDetailedWorkRegisterProps> = (
                     {r.widthM != null ? formatQty(r.widthM) : 'N/A'}
                   </td>
                   <td className="py-2 px-3 font-mono text-right text-slate-300">
-                    {r.depthM != null ? formatQty(r.depthM) : 'N/A'}
+                    {r.thicknessMm != null
+                      ? `${r.thicknessMm} mm`
+                      : r.depthM != null
+                      ? `${formatQty(r.depthM)} m`
+                      : 'N/A'}
                   </td>
                   <td className="py-2 px-3 font-mono text-cyan-300">{r.unit}</td>
                   <td className="py-2 px-3 font-mono text-right text-white">

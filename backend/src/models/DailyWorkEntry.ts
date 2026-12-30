@@ -6,6 +6,7 @@ export const BFHL_CORRIDOR_MIN_CHAINAGE_M = BFHL_PROJECT_CONFIG.corridor.startCh
 export const BFHL_CORRIDOR_MAX_CHAINAGE_M = BFHL_PROJECT_CONFIG.corridor.endChainageM;   // 292300
 
 export type WorkEntryStatus = 'PLANNED' | 'PARTIALLY_COMPLETED' | 'COMPLETED' | 'PENDING';
+export type WorkEntrySource = 'TEAM_LEAD_INPUT' | 'EXCEL_IMPORT' | 'ADMIN_CORRECTION';
 
 export interface IGpsCoordinates {
   latitude: number;
@@ -18,6 +19,22 @@ export interface IDailyWorkEntry {
   teamLeadId: mongoose.Types.ObjectId;
   createdById: mongoose.Types.ObjectId;
   workDate: string; // YYYY-MM-DD (IST)
+  source: WorkEntrySource;
+  sourceTeamLeadLabel?: string | null;
+  dprActivityLabel?: string | null;
+  thicknessMm?: number | null;
+  importBatchId?: mongoose.Types.ObjectId | null;
+  sourceFileName?: string | null;
+  sourceFileHash?: string | null;
+  sourceSheetName?: string | null;
+  sourceRowNumber?: number | null;
+  importBusinessKey?: string | null;
+  rfiId?: mongoose.Types.ObjectId | null;
+  rfiNumber?: string | null;
+  // Future Admin WBS placeholder only (never assigned in Team Lead workflow)
+  wbsCode?: string | null;
+  reconciliationStatus?: 'UNAMBIGUOUS' | 'OVERLAPS_TEAM_LEAD' | 'OVERLAPS_EXCEL' | 'RESOLVED_BY_ADMIN';
+  quantityWarning?: string | null;
   activityId: mongoose.Types.ObjectId;
   activityType: ActivityTypeCategory;
   activityShortName: string;
@@ -134,6 +151,30 @@ const DailyWorkEntrySchema = new Schema<IDailyWorkEntry, DailyWorkEntryModel>(
       match: [/^\d{4}-\d{2}-\d{2}$/, 'Work date must follow YYYY-MM-DD'],
       index: true,
     },
+    source: {
+      type: String,
+      enum: ['TEAM_LEAD_INPUT', 'EXCEL_IMPORT', 'ADMIN_CORRECTION'],
+      default: 'TEAM_LEAD_INPUT',
+      index: true,
+    },
+    sourceTeamLeadLabel: { type: String, default: null, trim: true },
+    dprActivityLabel: { type: String, default: null, trim: true },
+    thicknessMm: { type: Number, default: null },
+    importBatchId: { type: Schema.Types.ObjectId, ref: 'ExcelImportBatch', default: null, index: true },
+    sourceFileName: { type: String, default: null, trim: true },
+    sourceFileHash: { type: String, default: null, trim: true },
+    sourceSheetName: { type: String, default: null, trim: true },
+    sourceRowNumber: { type: Number, default: null },
+    importBusinessKey: { type: String, default: null, trim: true, index: true },
+    rfiId: { type: Schema.Types.ObjectId, ref: 'Rfi', default: null, index: true },
+    rfiNumber: { type: String, default: null, trim: true },
+    wbsCode: { type: String, default: null, trim: true },
+    reconciliationStatus: {
+      type: String,
+      enum: ['UNAMBIGUOUS', 'OVERLAPS_TEAM_LEAD', 'OVERLAPS_EXCEL', 'RESOLVED_BY_ADMIN'],
+      default: 'UNAMBIGUOUS',
+    },
+    quantityWarning: { type: String, default: null, trim: true },
     activityId: { type: Schema.Types.ObjectId, ref: 'Activity', required: true, index: true },
     activityType: { type: String, required: true, enum: ['Main', 'Miscellaneous'] },
     activityShortName: { type: String, required: true, trim: true, index: true },
@@ -303,8 +344,54 @@ DailyWorkEntrySchema.methods.recalculateMetrics = function (this: IDailyWorkEntr
 
   if (typeof this.actualDepthM === 'number' && this.actualDepthM > 0) {
     this.depthM = this.actualDepthM;
+  } else if (typeof this.thicknessMm === 'number' && this.thicknessMm > 0) {
+    this.depthM = Number((this.thicknessMm / 1000).toFixed(4));
   } else if (typeof this.plannedDepthM === 'number' && this.plannedDepthM > 0) {
     this.depthM = this.plannedDepthM;
+  }
+
+  if (this.source === 'EXCEL_IMPORT') {
+    const excelCalc = calculateActivityQuantity({
+      formula: this.measurementFormula,
+      unit: this.unit,
+      lengthM: this.actualLengthM ?? this.lengthM,
+      widthM: this.actualWidthM ?? this.widthM,
+      depthM:
+        typeof this.thicknessMm === 'number' && this.thicknessMm > 0
+          ? this.thicknessMm / 1000
+          : this.actualDepthM ?? this.depthM,
+      enteredQty: this.actualAchievedQty,
+    });
+    this.calculatedQty = excelCalc.quantity;
+
+    let actual =
+      typeof this.actualAchievedQty === 'number' && this.actualAchievedQty >= 0
+        ? this.actualAchievedQty
+        : typeof this.achievedToday === 'number'
+        ? this.achievedToday
+        : 0;
+    if (actual === 0 && excelCalc.quantity !== null && excelCalc.quantity > 0) {
+      actual = excelCalc.quantity;
+    }
+
+    actual = roundToPrecision(actual, precision);
+    this.achievedToday = actual;
+    this.actualAchievedQty = actual;
+    this.entryStage = 'COMPLETED';
+    // Historical DPR Excel imports do not invent Morning Planned entries unless explicitly provided
+    const explicitPlan =
+      typeof this.plannedQty === 'number' && this.plannedQty > 0
+        ? roundToPrecision(this.plannedQty, precision)
+        : 0;
+    this.plannedQty = explicitPlan;
+    this.pendingQty = explicitPlan > 0 ? roundToPrecision(Math.max(0, explicitPlan - actual), precision) : 0;
+    this.achievementPercent = actual > 0 ? 100 : 0;
+    this.status = 'COMPLETED';
+    this.varianceQty =
+      typeof this.calculatedQty === 'number'
+        ? roundToPrecision(actual - this.calculatedQty, precision)
+        : null;
+    return;
   }
 
   const plannedCalc = calculateActivityQuantity({
@@ -399,11 +486,12 @@ DailyWorkEntrySchema.pre('save', function () {
 DailyWorkEntrySchema.statics.getConflictingLanes = function (lane: string): string[] {
   switch (lane) {
     case 'F/L':
-      return ['F/L', 'F/L & S/L'];
+      return ['F/L', 'F/L & S/L', 'Carriageway'];
     case 'S/L':
-      return ['S/L', 'F/L & S/L'];
+      return ['S/L', 'F/L & S/L', 'Carriageway'];
     case 'F/L & S/L':
-      return ['F/L', 'S/L', 'F/L & S/L'];
+    case 'Carriageway':
+      return ['F/L', 'S/L', 'F/L & S/L', 'Carriageway'];
     default:
       return [lane];
   }

@@ -67,7 +67,12 @@ export interface FieldSubmissionCardItem {
   status: string;
   photoComplianceStatus: 'VERIFIED' | 'PHOTO_PENDING';
   photoSummaryStatus: 'COMPLETE' | 'PARTIAL' | 'MISSING';
-  gpsStatus: 'VERIFIED' | 'PENDING_ALIGNMENT' | 'REJECTED' | 'UNAVAILABLE';
+  gpsStatus:
+    | 'VERIFIED'
+    | 'PENDING_ALIGNMENT'
+    | 'REJECTED'
+    | 'OUT_OF_RANGE_TESTING_ONLY'
+    | 'UNAVAILABLE';
   checklistStatus: 'VERIFIED' | 'PENDING' | 'NOT_REQUIRED';
   checklistTemplateKey: string | null;
   before: FieldSubmissionStagePayload;
@@ -140,6 +145,13 @@ export class FieldSubmissionsService {
       ['PLANNED', 'PARTIALLY_COMPLETED', 'COMPLETED'].includes(queryParams.status)
     ) {
       entryFilter.status = queryParams.status;
+    }
+
+    if (
+      typeof queryParams.source === 'string' &&
+      ['TEAM_LEAD_INPUT', 'EXCEL_IMPORT', 'ADMIN_CORRECTION'].includes(queryParams.source.trim())
+    ) {
+      entryFilter.source = queryParams.source.trim();
     }
 
     const searchRaw = typeof queryParams.search === 'string' ? queryParams.search.trim() : '';
@@ -263,10 +275,20 @@ export class FieldSubmissionsService {
           : 'MISSING';
 
       const allUploaded = [...afterUploaded, ...beforeUploaded];
-      let gpsStatus: 'VERIFIED' | 'PENDING_ALIGNMENT' | 'REJECTED' | 'UNAVAILABLE' =
-        'UNAVAILABLE';
+      let gpsStatus:
+        | 'VERIFIED'
+        | 'PENDING_ALIGNMENT'
+        | 'REJECTED'
+        | 'OUT_OF_RANGE_TESTING_ONLY'
+        | 'UNAVAILABLE' = 'UNAVAILABLE';
       if (allUploaded.some((p) => p.gpsVerification?.verificationResult === 'REJECTED')) {
         gpsStatus = 'REJECTED';
+      } else if (
+        allUploaded.some(
+          (p) => p.gpsVerification?.verificationResult === 'OUT_OF_RANGE_TESTING_ONLY'
+        )
+      ) {
+        gpsStatus = 'OUT_OF_RANGE_TESTING_ONLY';
       } else if (
         allUploaded.some((p) => p.gpsVerification?.verificationResult === 'VERIFIED')
       ) {
@@ -299,9 +321,17 @@ export class FieldSubmissionsService {
         fromChainageM: Number(e.fromChainageM || 0),
         toChainageM: Number(e.toChainageM || 0),
         lengthM: Number(e.lengthM || 0),
+        source: e.source || 'TEAM_LEAD_INPUT',
+        dprActivityLabel: e.dprActivityLabel || null,
+        thicknessMm: e.thicknessMm ?? null,
+        reconciliationStatus: e.reconciliationStatus || 'UNAMBIGUOUS',
+        isHistoricalExcelImport: e.source === 'EXCEL_IMPORT',
         teamLeadId: String(e.teamLeadId),
-        teamLeadName: tl?.fullName || 'Unknown Team Lead',
-        teamLeadUsername: tl?.username || '',
+        teamLeadName:
+          e.source === 'EXCEL_IMPORT'
+            ? e.sourceTeamLeadLabel || 'Excel DPR Import'
+            : tl?.fullName || 'Unknown Team Lead',
+        teamLeadUsername: e.source === 'EXCEL_IMPORT' ? 'excel.import' : tl?.username || '',
         plannedFromChainageM: Number(e.plannedFromChainageM ?? e.fromChainageM ?? 0),
         plannedToChainageM: Number(e.plannedToChainageM ?? e.toChainageM ?? 0),
         plannedLengthM: Number(e.plannedLengthM ?? e.lengthM ?? 0),
@@ -402,7 +432,12 @@ export class FieldSubmissionsService {
       photoPendingCount: filtered.filter((i) => i.photoComplianceStatus === 'PHOTO_PENDING').length,
       gpsVerifiedCount: filtered.filter((i) => i.gpsStatus === 'VERIFIED').length,
       gpsPendingAlignmentCount: filtered.filter((i) => i.gpsStatus === 'PENDING_ALIGNMENT').length,
-      gpsRejectedCount: filtered.filter((i) => i.gpsStatus === 'REJECTED').length,
+      gpsRejectedCount: filtered.filter(
+        (i) => i.gpsStatus === 'REJECTED' || i.gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY'
+      ).length,
+      gpsOutOfRangeTestingCount: filtered.filter(
+        (i) => i.gpsStatus === 'OUT_OF_RANGE_TESTING_ONLY'
+      ).length,
       gpsUnavailableCount: filtered.filter((i) => i.gpsStatus === 'UNAVAILABLE').length,
       checklistVerifiedCount: filtered.filter((i) => i.checklistStatus === 'VERIFIED').length,
       checklistPendingCount: filtered.filter((i) => i.checklistStatus === 'PENDING').length,

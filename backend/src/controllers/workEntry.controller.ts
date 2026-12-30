@@ -1,11 +1,61 @@
 import { Request, Response } from 'express';
 import { WorkEntryService } from '../services/workEntry.service';
+import { verifyGpsAgainstChainageRange } from '../utils/chainageGpsVerifier';
 import {
   validateCreateWorkEntryInput,
   validateUpdateWorkEntryInput,
 } from '../validators/workEntry.validator';
 
 export class WorkEntryController {
+  public static async verifyGps(req: Request, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ success: false, error: 'Authentication required.' });
+        return;
+      }
+      const latitude = Number(req.body?.latitude);
+      const longitude = Number(req.body?.longitude);
+      const accuracyM =
+        req.body?.accuracyM !== undefined && req.body?.accuracyM !== null
+          ? Number(req.body.accuracyM)
+          : null;
+      const fromChainageM = Number(req.body?.fromChainageM);
+      const toChainageM = Number(req.body?.toChainageM);
+
+      const verification = verifyGpsAgainstChainageRange({
+        latitude,
+        longitude,
+        accuracyM,
+        fromChainageM,
+        toChainageM,
+      });
+
+      if (verification.status !== 'VERIFIED') {
+        const statusCode =
+          verification.status === 'REJECTED_OUTSIDE_RANGE' ||
+          verification.status === 'ALIGNMENT_UNAVAILABLE'
+            ? 422
+            : 400;
+        res.status(statusCode).json({
+          success: false,
+          code: verification.status,
+          error: verification.message,
+          verification,
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        verification,
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        success: false,
+        error: err.message || 'Failed to verify GPS location.',
+      });
+    }
+  }
   public static async getDashboardSummary(req: Request, res: Response): Promise<void> {
     try {
       if (!req.user) {
@@ -47,6 +97,7 @@ export class WorkEntryController {
       res.status(err.statusCode || 400).json({
         success: false,
         error: err.message || 'Failed to create work entry.',
+        ...(err.code ? { code: err.code } : {}),
         ...(err.conflictEntry ? { conflictEntry: err.conflictEntry } : {}),
       });
     }
@@ -119,6 +170,7 @@ export class WorkEntryController {
         success: false,
         error: err.message || 'Failed to update work entry.',
         ...(err.code ? { code: err.code } : {}),
+        ...(err.verification ? { verification: err.verification } : {}),
         ...(err.conflictEntry ? { conflictEntry: err.conflictEntry } : {}),
       });
     }

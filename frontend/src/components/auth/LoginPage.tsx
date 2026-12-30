@@ -114,7 +114,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="Enter username or official email"
                   autoComplete="username"
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-[#10192A] border border-white/15 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#00E599] focus:ring-1 focus:ring-[#00E599]/30 transition-all font-mono"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-[#10192A] border border-white/15 rounded-xl text-base sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#00E599] focus:ring-1 focus:ring-[#00E599]/30 transition-all font-mono"
                 />
               </div>
             </div>
@@ -137,7 +137,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
                   autoComplete="current-password"
-                  className="w-full min-h-[44px] pl-10 pr-11 py-2.5 bg-[#10192A] border border-white/15 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#00E599] focus:ring-1 focus:ring-[#00E599]/30 transition-all"
+                  className="w-full min-h-[44px] pl-10 pr-11 py-2.5 bg-[#10192A] border border-white/15 rounded-xl text-base sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#00E599] focus:ring-1 focus:ring-[#00E599]/30 transition-all"
                 />
                 <button
                   type="button"
