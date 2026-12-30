@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import { parseCorsOrigins } from './cors';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
@@ -23,11 +24,7 @@ export interface AppConfig {
   cloudinaryFolderPrefix: string;
 }
 
-const rawOrigins = process.env.CORS_ORIGIN || 'http://localhost:5174,http://localhost:5173,http://localhost:3000';
-const corsOrigins = rawOrigins
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGIN);
 
 const KNOWN_PLACEHOLDERS = [
   'replace_with_a_high_entropy',
@@ -96,7 +93,7 @@ export const config: AppConfig = {
   port: Number(process.env.PORT) || 5050,
   nodeEnv,
   mongoUri,
-  corsOrigins: corsOrigins.length > 0 ? corsOrigins : ['http://localhost:5174'],
+  corsOrigins,
   jwtSecret: validateJwtSecret(process.env.JWT_SECRET, nodeEnv),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '24h',
   photoStorageDir: path.resolve(

@@ -1,6 +1,5 @@
 import express, { Application } from 'express';
-import cors from 'cors';
-import { config } from './config/env';
+import { createCorsMiddleware } from './config/cors';
 import { authRouter } from './routes/auth.routes';
 import { workEntryRouter } from './routes/workEntry.routes';
 import { adminRouter } from './routes/admin.routes';
@@ -11,21 +10,14 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
 export function createApp(): Application {
   const app = express();
+  const corsMiddleware = createCorsMiddleware();
 
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin) return callback(null, true);
-        if (config.corsOrigins.includes('*') || config.corsOrigins.includes(origin)) {
-          return callback(null, true);
-        }
-        return callback(new Error('CORS origin not allowed'), false);
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-    })
-  );
+  // Respect X-Forwarded-* headers behind Vercel / reverse proxies (required by express-rate-limit)
+  app.set('trust proxy', 1);
+
+  // Mount CORS and explicit preflight handler before body parsers and all routes
+  app.use(corsMiddleware);
+  app.options('*', corsMiddleware);
 
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
