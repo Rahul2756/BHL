@@ -68,8 +68,42 @@ export function validateJwtSecret(rawSecret: string | undefined, nodeEnv: string
   return 'bfhl_local_dev_only_jwt_secret_configure_env_before_prod';
 }
 
+/**
+ * Trims and validates MONGODB_URI scheme without exposing credentials in errors or logs.
+ */
+export function validateMongoUri(
+  rawUri: string | undefined,
+  currentNodeEnv: string = process.env.NODE_ENV || 'development'
+): string {
+  const trimmed = typeof rawUri === 'string' ? rawUri.trim() : '';
+
+  if (!trimmed) {
+    if (currentNodeEnv === 'production') {
+      throw new Error(
+        'FATAL: MONGODB_URI environment variable is mandatory in production mode and must start with "mongodb://" or "mongodb+srv://".'
+      );
+    }
+    return 'mongodb://localhost:27017/bfhl_field_portal';
+  }
+
+  if (!/^mongodb(\+srv)?:\/\//.test(trimmed)) {
+    throw new Error(
+      'FATAL: Invalid MONGODB_URI scheme. Expected connection string to start with "mongodb://" or "mongodb+srv://".'
+    );
+  }
+
+  // Guardrail: prevent accidental connection to the NH-334 reference database
+  if (trimmed.toLowerCase().includes('nh334')) {
+    throw new Error(
+      'FATAL: MONGODB_URI must not point to an NH-334 database. BFHL requires an independent MongoDB database.'
+    );
+  }
+
+  return trimmed;
+}
+
 const nodeEnv = process.env.NODE_ENV || 'development';
-const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/bfhl_field_portal';
+const mongoUri = validateMongoUri(process.env.MONGODB_URI, nodeEnv);
 
 /**
  * Strict 100 m GPS verification is mandatory across all environments (dev/test/production).
@@ -80,13 +114,6 @@ export function resolveGpsTestingModeEnabled(
   _rawFlag: string | undefined = process.env.GPS_TESTING_MODE
 ): boolean {
   return false;
-}
-
-// Guardrail: prevent accidental connection to the NH-334 reference database
-if (mongoUri.toLowerCase().includes('nh334')) {
-  throw new Error(
-    'FATAL: MONGODB_URI must not point to an NH-334 database. BFHL requires an independent MongoDB database.'
-  );
 }
 
 export const config: AppConfig = {

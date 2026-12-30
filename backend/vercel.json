@@ -1,5 +1,12 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
+  "framework": null,
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "../Data/BFHL 191.7 to 202.5.csv"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",
