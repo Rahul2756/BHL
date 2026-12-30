@@ -10,6 +10,7 @@
     "type-check": "tsc --noEmit",
     "seed:master": "tsx src/scripts/seedMaster.ts",
     "provision:user": "tsx src/scripts/provisionUser.ts",
+    "migrate:photos:cloudinary": "tsx src/scripts/migrateLocalPhotosToCloudinary.ts",
     "test": "vitest run"
   },
   "keywords": [
@@ -24,14 +25,21 @@
   ],
   "license": "PROPRIETARY",
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.12.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.4",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.9.5",
-    "multer": "^2.0.0"
+    "multer": "^2.0.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
+    "tesseract.js": "^7.0.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

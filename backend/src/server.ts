@@ -2,15 +2,14 @@ import { config } from './config/env';
 import { connectDatabase, disconnectDatabase } from './config/db';
 import { createApp } from './app';
 import { ensureBfhlMasterData } from './utils/seedBfhlMaster';
-import mongoose from 'mongoose';
 
 async function startServer() {
-  await connectDatabase();
-
-  if (mongoose.connection.readyState === 1) {
-    await ensureBfhlMasterData();
-    console.log('[BFHL Master] Project, BOQ activities, and provisional checklist templates verified.');
-  }
+  await connectDatabase({
+    onConnected: async () => {
+      await ensureBfhlMasterData();
+      console.log('[BFHL Master] Project, BOQ activities, and provisional checklist templates verified.');
+    },
+  });
 
   const app = createApp();
   const server = app.listen(config.port, () => {

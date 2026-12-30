@@ -54,15 +54,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers.set('Content-Type', 'application/json');
       }
 
-      const res = await fetch(buildApiUrl(endpoint), {
-        ...options,
-        headers,
-      });
+      const targetUrl = buildApiUrl(endpoint);
+      let res: Response | null = null;
+      const retryDelays = [1500, 3000];
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        res = await fetch(targetUrl, {
+          ...options,
+          headers,
+        });
+        if (
+          (res.status === 530 || res.status === 502) &&
+          attempt < retryDelays.length
+        ) {
+          await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+          continue;
+        }
+        break;
+      }
+      if (!res) {
+        throw new Error('Network request failed.');
+      }
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
+        const fallbackMsg =
+          res.status === 530
+            ? 'Temporary tunnel connection drop (HTTP 530). Wait a few seconds and retry without refreshing.'
+            : `Request failed (HTTP ${res.status})`;
         const err = new Error(
-          errJson?.error || errJson?.message || `Request failed (HTTP ${res.status})`
+          errJson?.error || errJson?.message || fallbackMsg
         ) as ApiError;
         err.status = res.status;
         err.code = errJson?.code;

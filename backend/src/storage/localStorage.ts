@@ -72,3 +72,4 @@ class LocalStorageAdapter {
 }
 
 export const storageAdapter = new LocalStorageAdapter(config.photoStorageDir);
+export const ieDocumentStorageAdapter = new LocalStorageAdapter(config.ieDocumentsDir);

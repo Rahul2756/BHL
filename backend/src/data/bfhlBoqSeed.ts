@@ -64,16 +64,16 @@ const MILLING_PARENT_DESC =
   'Milling of the existing bituminous surface in layers without disturbing the base including carrying, processing, laying and disposal of waste material as per Technical specifications and as directed by the Engineer-In-Charge. Length of the Patches shall vary according to actual site conditions. Note: In case of re-milling is required at same location (only limited to filling due to defects in lower layer), payment to be made for both layers independently as milling on ground will be done twice and independently. (disposal of milling material to suitable location as directed by the Engineer-In-Charge)';
 
 /**
- * Source of truth: Data/BFHL_BOQ01.xlsx -> UpdatedBOQ (rows 6-31, excluding Deleted row 30).
+ * Source of truth: Data/UpdatedBOQ01..xlsx -> UpdatedBOQ (rows 6-31, excluding Deleted row 30).
  * Original BOQ quantities, descriptions, units, and short names preserved verbatim.
  */
 export const BFHL_BOQ_ACTIVITIES: BfhlBoqActivitySeed[] = [
   {
     boqRow: 6,
-    boqSNo: '1a',
+    boqSNo: '1A',
     code: 'MILLING_1',
-    shortName: 'Milling1',
-    rawExcelShortName: 'Milling1',
+    shortName: '1A – Milling: Up to a depth of 100 mm',
+    rawExcelShortName: '1A – Milling: Up to a depth of 100 mm',
     activityType: 'Main',
     rawExcelActivityType: 'Main',
     boqParentDescription: MILLING_PARENT_DESC,
@@ -94,10 +94,10 @@ export const BFHL_BOQ_ACTIVITIES: BfhlBoqActivitySeed[] = [
   },
   {
     boqRow: 7,
-    boqSNo: '1b',
+    boqSNo: '1B',
     code: 'MILLING_2',
-    shortName: 'Milling2',
-    rawExcelShortName: 'Milling2',
+    shortName: '1B – Milling: Above 100 mm',
+    rawExcelShortName: '1B – Milling: Above 100 mm',
     activityType: 'Main',
     rawExcelActivityType: 'Main',
     boqParentDescription: MILLING_PARENT_DESC,
@@ -319,10 +319,10 @@ export const BFHL_BOQ_ACTIVITIES: BfhlBoqActivitySeed[] = [
     boqRow: 16,
     boqSNo: '10',
     code: 'DRAINAGE_GEOCOMPOSITE',
-    shortName: 'Drainage',
-    rawExcelShortName: 'Drainage',
-    activityType: 'Miscellaneous',
-    rawExcelActivityType: 'Mecellenious',
+    shortName: 'High-Performance Horizontal Drainage Geocomposite above GSB',
+    rawExcelShortName: 'High-Performance Horizontal Drainage Geocomposite above GSB',
+    activityType: 'Main',
+    rawExcelActivityType: 'Main',
     boqDescription:
       "Fixing of High-Performance Horizontal Drainage Geocomposite above GSB: Fixing and laying High-Performance Horizontal Drainage Geocomposite over the prepared existing GSB layer with all accessories, as per manufacturer's recommendations and approved drawings, for providing horizontal subsurface drainage. The system shall be connected/daylighted to the approved longitudinal/edge drainage arrangement to ensure positive discharge of collected water, complete in all respects as directed by the Engineer-in-Charge/Independent Engineer. (The High Performance Drainage Geocomposite shall be provided by Company)",
     unit: 'Sqmt',
@@ -343,8 +343,8 @@ export const BFHL_BOQ_ACTIVITIES: BfhlBoqActivitySeed[] = [
     boqRow: 17,
     boqSNo: '11',
     code: 'CTSB',
-    shortName: 'CTSB',
-    rawExcelShortName: 'CTSB',
+    shortName: 'CTB',
+    rawExcelShortName: 'CTB',
     activityType: 'Main',
     rawExcelActivityType: 'Main',
     boqDescription:
@@ -354,7 +354,7 @@ export const BFHL_BOQ_ACTIVITIES: BfhlBoqActivitySeed[] = [
     unitRate: 2700,
     measurementFormula: 'VOLUME_L_W_D',
     measurementRuleStatus: 'PENDING_CONFIRMATION',
-    measurementRuleNote: 'Unit is Cum (Length × Width × Depth). Confirm CTSB design thickness, width, and whether a dedicated QA checklist applies.',
+    measurementRuleNote: 'Unit is Cum (Length × Width × Depth). Confirm CTB design thickness, width, and whether a dedicated QA checklist applies.',
     requiresWidth: true,
     requiresDepth: true,
     requiresDirectQty: false,
@@ -367,18 +367,18 @@ export const BFHL_BOQ_ACTIVITIES: BfhlBoqActivitySeed[] = [
     boqRow: 18,
     boqSNo: '12',
     code: 'CTB_FIBRE_GRID',
-    shortName: 'CTB',
-    rawExcelShortName: 'CTB',
+    shortName: 'Glass Fibre Grid over CTB',
+    rawExcelShortName: 'Glass Fibre Grid over CTB',
     activityType: 'Main',
     rawExcelActivityType: 'Main',
     boqDescription:
-      "Fixing and laying approved glass fibre grid over Cement Treated Base (CTB) for restricting crack reflection into the overlying bituminous pavement layers, including preparation, cleaning and drying of CTB surface, removal of dust and loose particles, application of compatible bituminous tack/bond coat, supply, transportation, cutting and laying of glass fibre grid of specified tensile strength and aperture size, maintaining proper alignment and wrinkle-free installation, providing required longitudinal and transverse overlaps, fixing/anchoring wherever required, including all materials, labour, tools, plant, machinery, transportation, wastage, testing, quality control and all incidental works, complete as per approved pavement design, Technical Specifications, relevant MoRTH/IRC provisions, manufacturer's recommendations and directions of the Engineer-in-Charge",
+      "Fixing and laying approved glass fibre grid over Cement Treated Base (CTB) for restricting crack reflection into the overlying bituminous pavement layers, including preparation, cleaning and drying of CTB surface, removal of dust and loose particles, application of compatible bituminous tack/bond coat, supply, transportation, cutting and laying of glass fibre grid of specified tensile strength and aperture size, maintaining proper alignment and wrinkle-free installation, providing required longitudinal and transverse overlaps, fixing/anchoring wherever required, including all materials, labour, tools, plant, machinery, transportation, wastage, testing, quality control and all incidental works, complete as per approved pavement design, Technical Specifications, relevant MoRTH/IRC provisions, manufacturer's recommendations and directions of the Engineer-in-Charge (The High Performance Drainage Geocomposite shall be provided by Company)",
     unit: 'Sqmt',
     boqTargetQty: 51300,
     unitRate: 115,
     measurementFormula: 'AREA_L_W',
     measurementRuleStatus: 'PENDING_CONFIRMATION',
-    measurementRuleNote: 'Unit is Sqmt (Length × Width). Confirm short name ("CTB" vs Glass Fibre Grid) and laying width.',
+    measurementRuleNote: 'Unit is Sqmt (Length × Width). Confirm approved Glass Fibre Grid laying width.',
     requiresWidth: true,
     requiresDepth: false,
     requiresDirectQty: false,
@@ -487,8 +487,8 @@ export const BFHL_BOQ_ACTIVITIES: BfhlBoqActivitySeed[] = [
     boqRow: 23,
     boqSNo: '17',
     code: 'DBM',
-    shortName: 'DBM',
-    rawExcelShortName: 'DBM  ',
+    shortName: 'DBM PMB',
+    rawExcelShortName: 'DBM PMB',
     activityType: 'Main',
     rawExcelActivityType: 'Main',
     boqDescription:
@@ -677,7 +677,7 @@ function buildInterval(slNo: number, side: 'LHS' | 'RHS', fromKm: number, toKm: 
 }
 
 /**
- * Source of truth: Data/BFHL_BOQ01.xlsx -> 'RHS final' (24 intervals, total 5,700 m)
+ * Source of truth: Data/UpdatedBOQ01..xlsx -> 'RHS final' (24 intervals, total 5,700 m)
  */
 export const BFHL_RHS_WORK_INTERVALS: BfhlWorkIntervalSeed[] = [
   buildInterval(1, 'RHS', 191.7, 191.9),
@@ -707,7 +707,7 @@ export const BFHL_RHS_WORK_INTERVALS: BfhlWorkIntervalSeed[] = [
 ];
 
 /**
- * Source of truth: Data/BFHL_BOQ01.xlsx -> 'LHS final' (26 intervals, total 1,000 m)
+ * Source of truth: Data/UpdatedBOQ01..xlsx -> 'LHS final' (26 intervals, total 1,000 m)
  */
 export const BFHL_LHS_WORK_INTERVALS: BfhlWorkIntervalSeed[] = [
   buildInterval(1, 'LHS', 191.72, 191.74),
@@ -736,4 +736,242 @@ export const BFHL_LHS_WORK_INTERVALS: BfhlWorkIntervalSeed[] = [
   buildInterval(24, 'LHS', 199.7, 199.8),
   buildInterval(25, 'LHS', 200.3, 200.34),
   buildInterval(26, 'LHS', 200.75, 200.77),
+];
+
+export const BFHL_DPR_SCHEDULE_CONFIG = {
+  startDate: '2026-11-16',
+  targetCompletionDate: '2027-03-15',
+  durationDays: 120,
+  sourceNote: 'Synced from DPR_BFHL_Baharampore Bypass rectification.xlsx (BOQ Master C4/C5)',
+};
+
+export interface BfhlDprActivityMappingSeed {
+  seq: number;
+  dprActivity: string;
+  boqItem: string;
+  boqCode: string;
+  boqDescription: string;
+  dprUom: 'Sqm' | 'Cum' | 'MT';
+  canonicalUnit: ActivityUnit;
+  boqRateInr: number;
+  note?: string;
+}
+
+/**
+ * Source of truth: Data/DPR_BFHL_Baharampore Bypass rectification.xlsx -> 'Activity List' (21 DPR activities).
+ * Both Tack coat DPR labels bill cleanly against BOQ Item 14 without duplicating BOQ targets.
+ */
+export const BFHL_DPR_ACTIVITY_MAPPINGS: BfhlDprActivityMappingSeed[] = [
+  {
+    seq: 1,
+    dprActivity: 'Milling of bituminous surface, above 100 mm',
+    boqItem: '1B',
+    boqCode: 'MILLING_2',
+    boqDescription: 'Milling of bituminous surface – above 100 mm',
+    dprUom: 'Sqm',
+    canonicalUnit: 'Sqmt',
+    boqRateInr: 128,
+  },
+  {
+    seq: 2,
+    dprActivity: 'Dismantling of existing WMM',
+    boqItem: '2',
+    boqCode: 'DISMANTLING_WMM',
+    boqDescription: 'Dismantling of existing WMM (mechanical)',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 550,
+  },
+  {
+    seq: 3,
+    dprActivity: 'Dismantling of existing GSB (up to 100 mm)',
+    boqItem: '7',
+    boqCode: 'DISMANTLING_GSB_75MM',
+    boqDescription: 'Dismantling of existing GSB (up to 75 mm)',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 223,
+  },
+  {
+    seq: 4,
+    dprActivity: 'Excavation of earthen shoulder',
+    boqItem: '3',
+    boqCode: 'EXCAVATION_EARTHEN_SHOULDER',
+    boqDescription: 'Excavation of earthen shoulder',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 160,
+  },
+  {
+    seq: 5,
+    dprActivity: 'Loosening & recompaction (levels, camber, density)',
+    boqItem: '4',
+    boqCode: 'LOOSENING_RECOMPACTION_SUBGRADE',
+    boqDescription: 'Loosening & recompaction',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 223,
+  },
+  {
+    seq: 6,
+    dprActivity: 'Horizontal drainage geocomposite above GSB',
+    boqItem: '10',
+    boqCode: 'DRAINAGE_GEOCOMPOSITE',
+    boqDescription: 'High-Performance Horizontal Drainage Geocomposite above GSB',
+    dprUom: 'Sqm',
+    canonicalUnit: 'Sqmt',
+    boqRateInr: 100,
+  },
+  {
+    seq: 7,
+    dprActivity: 'GSB drainage layer at shoulder (existing material)',
+    boqItem: '8',
+    boqCode: 'GSB_SHOULDER_EXISTING',
+    boqDescription: 'GSB drainage layer at shoulder (existing material)',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 223,
+  },
+  {
+    seq: 8,
+    dprActivity: 'GSB drainage layer – Grading V (new material)',
+    boqItem: '9',
+    boqCode: 'GSB_GRADING_V_NEW',
+    boqDescription: 'GSB drainage layer – Grading V (new material)',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 4600,
+  },
+  {
+    seq: 9,
+    dprActivity: 'Cement Treated Base (CTB)',
+    boqItem: '11',
+    boqCode: 'CTB',
+    boqDescription: 'Cement Treated Base (CTB)',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 2700,
+  },
+  {
+    seq: 10,
+    dprActivity: 'Prime coat (SS-1) on CTB',
+    boqItem: '13',
+    boqCode: 'PRIME_COAT_SS1',
+    boqDescription: 'Prime coat (SS-1)',
+    dprUom: 'Sqm',
+    canonicalUnit: 'Sqmt',
+    boqRateInr: 13,
+  },
+  {
+    seq: 11,
+    dprActivity: 'Glass fibre grid over CTB',
+    boqItem: '12',
+    boqCode: 'CTB_FIBRE_GRID',
+    boqDescription: 'Glass Fibre Grid over CTB',
+    dprUom: 'Sqm',
+    canonicalUnit: 'Sqmt',
+    boqRateInr: 115,
+  },
+  {
+    seq: 12,
+    dprActivity: 'Tack coat (RS-1), before DBM',
+    boqItem: '14',
+    boqCode: 'TACK_COAT_RS1',
+    boqDescription: 'Tack coat (RS-1)',
+    dprUom: 'Sqm',
+    canonicalUnit: 'Sqmt',
+    boqRateInr: 13,
+    note: 'Shares BOQ Item 14 (246,672 Sqmt) with Tack coat before wearing course',
+  },
+  {
+    seq: 13,
+    dprActivity: 'DBM with RAP (25±5%)',
+    boqItem: '16',
+    boqCode: 'DBM_RAP',
+    boqDescription: 'DBM RAP',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 8800,
+  },
+  {
+    seq: 14,
+    dprActivity: 'DBM (virgin)',
+    boqItem: '17',
+    boqCode: 'DBM',
+    boqDescription: 'DBM PMB',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 9300,
+  },
+  {
+    seq: 15,
+    dprActivity: 'Tack coat (RS-1), before the wearing course',
+    boqItem: '14',
+    boqCode: 'TACK_COAT_RS1',
+    boqDescription: 'Tack coat (RS-1)',
+    dprUom: 'Sqm',
+    canonicalUnit: 'Sqmt',
+    boqRateInr: 13,
+    note: 'Shares BOQ Item 14 (246,672 Sqmt) with Tack coat before DBM',
+  },
+  {
+    seq: 16,
+    dprActivity: 'BC with RAP',
+    boqItem: '18',
+    boqCode: 'BC_RAP_PMB',
+    boqDescription: 'BC with RAP (15±5%) – PMB',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 9180,
+  },
+  {
+    seq: 17,
+    dprActivity: 'SMA wearing course',
+    boqItem: '15',
+    boqCode: 'SMA_WEARING_COURSE',
+    boqDescription: 'Stone Matrix Asphalt (SMA) wearing course',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 15000,
+  },
+  {
+    seq: 18,
+    dprActivity: 'BC',
+    boqItem: '19',
+    boqCode: 'BC_PMB',
+    boqDescription: 'BC 30 mm – PMB',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 9300,
+  },
+  {
+    seq: 19,
+    dprActivity: 'Subgrade & earthen shoulder (borrow material)',
+    boqItem: '5',
+    boqCode: 'SUBGRADE_EARTHEN_SHOULDERS',
+    boqDescription: 'Subgrade & earthen shoulder (borrow material)',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 250,
+  },
+  {
+    seq: 20,
+    dprActivity: 'Shoulder with RAP mix (20% soil + 80% RAP)',
+    boqItem: '6',
+    boqCode: 'SHOULDER_RAP_MIX',
+    boqDescription: 'Shoulder with RAP mix (20% soil + 80% RAP)',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 180,
+  },
+  {
+    seq: 21,
+    dprActivity: 'PCC M-15 in median',
+    boqItem: '20e',
+    boqCode: 'PCC_M15_MEDIAN',
+    boqDescription: 'PCC M-15 in median',
+    dprUom: 'Cum',
+    canonicalUnit: 'Cum',
+    boqRateInr: 6800,
+  },
 ];

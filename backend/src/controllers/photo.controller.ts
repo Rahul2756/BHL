@@ -15,6 +15,14 @@ export class PhotoController {
       const lat = req.body?.latitude !== undefined ? Number(req.body.latitude) : undefined;
       const lon = req.body?.longitude !== undefined ? Number(req.body.longitude) : undefined;
       const acc = req.body?.accuracyM !== undefined ? Number(req.body.accuracyM) : undefined;
+      const fromChainageM =
+        req.body?.fromChainageM !== undefined && req.body?.fromChainageM !== ''
+          ? Number(req.body.fromChainageM)
+          : undefined;
+      const toChainageM =
+        req.body?.toChainageM !== undefined && req.body?.toChainageM !== ''
+          ? Number(req.body.toChainageM)
+          : undefined;
       const capturedAt = req.body?.capturedAt ? new Date(req.body.capturedAt) : undefined;
 
       const result = await PhotoService.uploadPhotos(req.user, entryId, photoType, files, {
@@ -22,6 +30,8 @@ export class PhotoController {
         latitude: lat,
         longitude: lon,
         accuracyM: acc,
+        fromChainageM: Number.isFinite(fromChainageM) ? fromChainageM : undefined,
+        toChainageM: Number.isFinite(toChainageM) ? toChainageM : undefined,
         evidenceCategory: req.body?.evidenceCategory,
         evidenceDescription: req.body?.evidenceDescription,
         captureSource: req.body?.captureSource,
@@ -67,6 +77,7 @@ export class PhotoController {
       res.status(err.statusCode || 400).json({
         success: false,
         error: err.message || 'Failed to save unavailable reason.',
+        ...(err.code ? { code: err.code } : {}),
       });
     }
   }
@@ -96,13 +107,18 @@ export class PhotoController {
       const entryId = String(req.params.entryId);
       const rawKey = String((req.params as any)[0] || '');
       const storageKey = decodeURIComponent(rawKey);
-      const { absolutePath, mimeType } = await PhotoService.getPhotoFile(
+      const fileResult = await PhotoService.getPhotoFile(
         req.user,
         entryId,
         storageKey
       );
-      res.setHeader('Content-Type', mimeType);
-      res.sendFile(absolutePath);
+      res.setHeader('Content-Type', fileResult.mimeType);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      if (fileResult.kind === 'CLOUDINARY') {
+        res.send(fileResult.buffer);
+        return;
+      }
+      res.sendFile(fileResult.absolutePath);
     } catch (err: any) {
       res.status(err.statusCode || 404).json({
         success: false,

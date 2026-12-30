@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { Activity } from '../models';
 import { WorkEntryService, getIndiaBusinessDateStr } from '../services/workEntry.service';
 import { getDatabaseStatus } from '../config/db';
+import { config } from '../config/env';
+import { loadBfhlAlignmentPoints } from '../utils/chainageGpsVerifier';
 import { BFHL_PENDING_CONFIRMATIONS } from '../data/bfhlPendingConfirmations';
 import { ensureBfhlMasterData } from '../utils/seedBfhlMaster';
 
@@ -19,9 +21,26 @@ export class MasterController {
   public static async getProject(req: Request, res: Response): Promise<void> {
     try {
       const project = await WorkEntryService.resolveProject();
+      const plain =
+        typeof (project as any).toObject === 'function'
+          ? (project as any).toObject()
+          : { ...project };
+      const alignmentPoints = loadBfhlAlignmentPoints();
+      const alignmentAvailable = Array.isArray(alignmentPoints) && alignmentPoints.length > 0;
+      plain.gpsConfig = {
+        ...(plain.gpsConfig || {}),
+        alignmentAvailable,
+        alignmentMinChainageM: alignmentAvailable ? alignmentPoints![0].chainageM : null,
+        alignmentMaxChainageM: alignmentAvailable
+          ? alignmentPoints![alignmentPoints!.length - 1].chainageM
+          : null,
+        maxDistanceM: config.gpsMaxDistanceM,
+        maxAccuracyM: config.gpsMaxAccuracyM,
+        gpsTestingModeEnabled: false,
+      };
       res.status(200).json({
         success: true,
-        data: project,
+        data: plain,
         businessDate: getIndiaBusinessDateStr(),
       });
     } catch (err: any) {
