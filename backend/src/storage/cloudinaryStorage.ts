@@ -1,6 +1,25 @@
 import crypto from 'crypto';
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
-import { config } from '../config/env';
+import { config, EXPECTED_CLOUDINARY_CLOUD_NAME, sanitizeEnvValue } from '../config/env';
+
+export class CloudinaryStorageError extends Error {
+  public readonly statusCode: number;
+  public readonly code: string;
+  public readonly upstreamStatus?: number;
+
+  constructor(
+    message: string,
+    statusCode: number,
+    code: string,
+    upstreamStatus?: number
+  ) {
+    super(message);
+    this.name = 'CloudinaryStorageError';
+    this.statusCode = statusCode;
+    this.code = code;
+    this.upstreamStatus = upstreamStatus;
+  }
+}
 
 export interface CloudinaryUploadResult {
   storageProvider: 'CLOUDINARY';
@@ -22,25 +41,45 @@ class CloudinaryStorageAdapter {
   private lastConfiguredSignature = '';
 
   private readCredentials() {
-    const cloudName = (process.env.CLOUDINARY_CLOUD_NAME ?? config.cloudinaryCloudName ?? '').trim();
-    const apiKey = (process.env.CLOUDINARY_API_KEY ?? config.cloudinaryApiKey ?? '').trim();
-    const apiSecret = (process.env.CLOUDINARY_API_SECRET ?? config.cloudinaryApiSecret ?? '').trim();
-    const rawDelivery = (
-      process.env.CLOUDINARY_DELIVERY_TYPE ??
-      config.cloudinaryDeliveryType ??
-      'authenticated'
-    ).trim();
+    const cloudName = sanitizeEnvValue(
+      process.env.CLOUDINARY_CLOUD_NAME ?? config.cloudinaryCloudName
+    );
+    const apiKey = sanitizeEnvValue(process.env.CLOUDINARY_API_KEY ?? config.cloudinaryApiKey);
+    const apiSecret = sanitizeEnvValue(
+      process.env.CLOUDINARY_API_SECRET ?? config.cloudinaryApiSecret
+    );
+    const rawDelivery = sanitizeEnvValue(
+      process.env.CLOUDINARY_DELIVERY_TYPE ?? config.cloudinaryDeliveryType ?? 'authenticated'
+    );
     const deliveryType: 'authenticated' | 'upload' | 'private' =
       rawDelivery === 'upload' || rawDelivery === 'private' ? rawDelivery : 'authenticated';
     const folderPrefix = (
-      process.env.CLOUDINARY_FOLDER_PREFIX ??
-      config.cloudinaryFolderPrefix ??
-      'bfhl/work-photos'
-    )
-      .trim()
-      .replace(/^\/+|\/+$/g, '');
+      sanitizeEnvValue(
+        process.env.CLOUDINARY_FOLDER_PREFIX ?? config.cloudinaryFolderPrefix ?? 'bfhl/work-photos'
+      ) || 'bfhl/work-photos'
+    ).replace(/^\/+|\/+$/g, '');
 
     return { cloudName, apiKey, apiSecret, deliveryType, folderPrefix };
+  }
+
+  public getHealthStatus(): {
+    cloudinaryConfigured: boolean;
+    cloudNameMatchesExpected: boolean;
+    deliveryType: 'authenticated' | 'upload' | 'private';
+    deliveryStatus: string;
+  } {
+    const { cloudName, deliveryType } = this.readCredentials();
+    const cloudinaryConfigured = this.isConfigured();
+    return {
+      cloudinaryConfigured,
+      cloudNameMatchesExpected: cloudName === EXPECTED_CLOUDINARY_CLOUD_NAME,
+      deliveryType,
+      deliveryStatus: cloudinaryConfigured
+        ? deliveryType === 'authenticated'
+          ? 'AUTHENTICATED_SIGNED_DELIVERY'
+          : `PUBLIC_${deliveryType.toUpperCase()}_DELIVERY`
+        : 'NOT_CONFIGURED',
+    };
   }
 
   public isConfigured(): boolean {
@@ -55,8 +94,10 @@ class CloudinaryStorageAdapter {
   private ensureConfigured() {
     const { cloudName, apiKey, apiSecret, deliveryType, folderPrefix } = this.readCredentials();
     if (!cloudName || !apiKey || !apiSecret) {
-      throw new Error(
-        'Cloudinary storage is not configured on the server. Contact your administrator.'
+      throw new CloudinaryStorageError(
+        'Cloudinary storage is not configured on the server. Contact your administrator.',
+        503,
+        'CLOUDINARY_NOT_CONFIGURED'
       );
     }
     const sig = `${cloudName}:${apiKey}:${apiSecret.length}`;
@@ -174,9 +215,40 @@ class CloudinaryStorageAdapter {
     version?: number | null;
   }): Promise<{ buffer: Buffer; contentType: string }> {
     const signedUrl = this.getSignedDeliveryUrl(params);
-    const response = await fetch(signedUrl);
+    let response: globalThis.Response;
+    try {
+      response = await fetch(signedUrl);
+    } catch {
+      throw new CloudinaryStorageError(
+        'Cloudinary upstream network failure while retrieving photo asset.',
+        502,
+        'CLOUDINARY_NETWORK_ERROR'
+      );
+    }
+
     if (!response.ok) {
-      throw new Error(`Cloudinary asset retrieval failed (HTTP ${response.status}).`);
+      if (response.status === 401 || response.status === 403) {
+        throw new CloudinaryStorageError(
+          `Cloudinary authentication failed (upstream HTTP ${response.status}).`,
+          502,
+          'CLOUDINARY_UPSTREAM_AUTH_ERROR',
+          response.status
+        );
+      }
+      if (response.status === 404) {
+        throw new CloudinaryStorageError(
+          'Cloudinary asset retrieval failed (HTTP 404). Verify asset existence and cloud name configuration.',
+          404,
+          'CLOUDINARY_ASSET_NOT_FOUND',
+          404
+        );
+      }
+      throw new CloudinaryStorageError(
+        `Cloudinary asset retrieval failed (upstream HTTP ${response.status}).`,
+        502,
+        'CLOUDINARY_UPSTREAM_ERROR',
+        response.status
+      );
     }
     const arrayBuf = await response.arrayBuffer();
     const contentType = response.headers.get('content-type') || 'image/jpeg';

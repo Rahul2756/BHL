@@ -6,15 +6,18 @@ import { config } from '../config/env';
 import { loadBfhlAlignmentPoints } from '../utils/chainageGpsVerifier';
 import { BFHL_PENDING_CONFIRMATIONS } from '../data/bfhlPendingConfirmations';
 import { ensureBfhlMasterData } from '../utils/seedBfhlMaster';
+import { cloudinaryStorage } from '../storage/cloudinaryStorage';
 
 export class MasterController {
   public static async health(_req: Request, res: Response): Promise<void> {
     const db = getDatabaseStatus();
+    const cloudinary = cloudinaryStorage.getHealthStatus();
     res.status(200).json({
       success: true,
       service: 'bfhl-team-lead-portal-api',
       businessDate: getIndiaBusinessDateStr(),
       database: db,
+      cloudinary,
     });
   }
 

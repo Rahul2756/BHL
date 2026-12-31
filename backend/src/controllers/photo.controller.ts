@@ -123,6 +123,7 @@ export class PhotoController {
       res.status(err.statusCode || 404).json({
         success: false,
         error: err.message || 'Photo file not found.',
+        ...(err.code ? { code: err.code } : {}),
       });
     }
   }

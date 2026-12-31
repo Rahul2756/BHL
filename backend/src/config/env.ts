@@ -4,6 +4,19 @@ import { parseCorsOrigins } from './cors';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+export const EXPECTED_CLOUDINARY_CLOUD_NAME = 'kvfztk3d';
+
+/**
+ * Safely trims whitespace and strips accidental wrapping single/double quotes from env vars.
+ */
+export function sanitizeEnvValue(raw?: string): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim();
+}
+
 export interface AppConfig {
   port: number;
   nodeEnv: string;
@@ -116,7 +129,9 @@ export function resolveGpsTestingModeEnabled(
   return false;
 }
 
-export const config: AppConfig = {
+  const sanitizedCloudinaryDelivery = sanitizeEnvValue(process.env.CLOUDINARY_DELIVERY_TYPE);
+
+  export const config: AppConfig = {
   port: Number(process.env.PORT) || 5050,
   nodeEnv,
   mongoUri,
@@ -135,15 +150,15 @@ export const config: AppConfig = {
   gpsMaxDistanceM: Number(process.env.GPS_MAX_DISTANCE_M) > 0 ? Number(process.env.GPS_MAX_DISTANCE_M) : 100,
   gpsMaxAccuracyM: Number(process.env.GPS_MAX_ACCURACY_M) > 0 ? Number(process.env.GPS_MAX_ACCURACY_M) : 150,
   gpsTestingModeEnabled: resolveGpsTestingModeEnabled(nodeEnv),
-  cloudinaryCloudName: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
-  cloudinaryApiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
-  cloudinaryApiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+  cloudinaryCloudName: sanitizeEnvValue(process.env.CLOUDINARY_CLOUD_NAME),
+  cloudinaryApiKey: sanitizeEnvValue(process.env.CLOUDINARY_API_KEY),
+  cloudinaryApiSecret: sanitizeEnvValue(process.env.CLOUDINARY_API_SECRET),
   cloudinaryDeliveryType:
-    process.env.CLOUDINARY_DELIVERY_TYPE === 'upload' ||
-    process.env.CLOUDINARY_DELIVERY_TYPE === 'private'
-      ? process.env.CLOUDINARY_DELIVERY_TYPE
+    sanitizedCloudinaryDelivery === 'upload' ||
+    sanitizedCloudinaryDelivery === 'private'
+      ? sanitizedCloudinaryDelivery
       : 'authenticated',
-  cloudinaryFolderPrefix: (process.env.CLOUDINARY_FOLDER_PREFIX || 'bfhl/work-photos')
-    .trim()
-    .replace(/^\/+|\/+$/g, ''),
+  cloudinaryFolderPrefix: (
+    sanitizeEnvValue(process.env.CLOUDINARY_FOLDER_PREFIX) || 'bfhl/work-photos'
+  ).replace(/^\/+|\/+$/g, ''),
 };

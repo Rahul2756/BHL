@@ -9,6 +9,7 @@ import { AuthService } from '../src/services/auth.service';
 import { ensureBfhlMasterData } from '../src/utils/seedBfhlMaster';
 import { storageAdapter } from '../src/storage/localStorage';
 import { cloudinaryStorage } from '../src/storage/cloudinaryStorage';
+import { sanitizeEnvValue } from '../src/config/env';
 import {
   DEFAULT_BFHL_CSV_ALIGNMENT_RELATIVE_PATH,
   getCoordinatesAtChainage,
@@ -366,6 +367,147 @@ describe('BFHL Permanent Cloudinary Photo Storage, Security, Fallback & Migratio
       expect(Buffer.compare(fetchLocal.body, VALID_PNG_1)).toBe(0);
     } finally {
       await storageAdapter.delete(localPhoto.storageKey);
+    }
+  });
+
+  it('4. Safely strips whitespace/quotes from Cloudinary env vars and exposes non-secret status on /api/health', async () => {
+    expect(sanitizeEnvValue('  "kvfztk3d"  ')).toBe('kvfztk3d');
+    expect(sanitizeEnvValue(" 'authenticated' ")).toBe('authenticated');
+
+    const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+    const prevKey = process.env.CLOUDINARY_API_KEY;
+    const prevSec = process.env.CLOUDINARY_API_SECRET;
+    const prevDeliv = process.env.CLOUDINARY_DELIVERY_TYPE;
+    const prevTestEnable = process.env.BFHL_ENABLE_CLOUDINARY_IN_TEST;
+
+    try {
+      process.env.BFHL_ENABLE_CLOUDINARY_IN_TEST = 'true';
+      process.env.CLOUDINARY_CLOUD_NAME = ' "kvfztk3d" ';
+      process.env.CLOUDINARY_API_KEY = ' "key_123456" ';
+      process.env.CLOUDINARY_API_SECRET = " 'secret_abc_999' ";
+      process.env.CLOUDINARY_DELIVERY_TYPE = ' "authenticated" ';
+
+      const healthOk = await request(app).get('/api/health');
+      expect(healthOk.status).toBe(200);
+      expect(healthOk.body.cloudinary).toEqual({
+        cloudinaryConfigured: true,
+        cloudNameMatchesExpected: true,
+        deliveryType: 'authenticated',
+        deliveryStatus: 'AUTHENTICATED_SIGNED_DELIVERY',
+      });
+      const bodyStr = JSON.stringify(healthOk.body);
+      expect(bodyStr).not.toContain('key_123456');
+      expect(bodyStr).not.toContain('secret_abc_999');
+
+      process.env.CLOUDINARY_CLOUD_NAME = 'wrong_cloud';
+      const healthMismatch = await request(app).get('/api/health');
+      expect(healthMismatch.status).toBe(200);
+      expect(healthMismatch.body.cloudinary.cloudinaryConfigured).toBe(true);
+      expect(healthMismatch.body.cloudinary.cloudNameMatchesExpected).toBe(false);
+    } finally {
+      process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+      process.env.CLOUDINARY_API_KEY = prevKey;
+      process.env.CLOUDINARY_API_SECRET = prevSec;
+      process.env.CLOUDINARY_DELIVERY_TYPE = prevDeliv;
+      process.env.BFHL_ENABLE_CLOUDINARY_IN_TEST = prevTestEnable;
+    }
+  });
+
+  it('5. Distinguishes config missing (503), Cloudinary 401 (502), 404, and 502/network failures on photo retrieval', async () => {
+    const planRes = await request(app)
+      .post('/api/work-entries')
+      .set('Authorization', `Bearer ${tl1Token}`)
+      .send({
+        workDate: '2026-12-27',
+        activityId: millingId,
+        side: 'RHS',
+        lane: 'F/L',
+        fromChainageM: 193500,
+        toChainageM: 193600,
+        plannedWidthM: 3.5,
+        plannedQty: 350,
+      });
+    expect(planRes.status).toBe(201);
+    const entryId = planRes.body.data.entry._id;
+    const publicId = `bfhl/work-photos/proj/${entryId}/before/err_case_1`;
+    const photoUrl = `/api/work-entries/${entryId}/photos/file/${encodeURIComponent(publicId)}`;
+
+    await WorkPhoto.create({
+      workEntryId: entryId,
+      photoType: 'BEFORE',
+      uploadStatus: 'UPLOADED',
+      storageProvider: 'CLOUDINARY',
+      storageKey: publicId,
+      url: photoUrl,
+      cloudinaryPublicId: publicId,
+      cloudinaryDeliveryType: 'authenticated',
+      cloudinaryFormat: 'jpg',
+      cloudinaryVersion: 1,
+      mimeType: 'image/jpeg',
+      uploadedById: planRes.body.data.entry.teamLeadId,
+    });
+
+    const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+    const prevKey = process.env.CLOUDINARY_API_KEY;
+    const prevSec = process.env.CLOUDINARY_API_SECRET;
+    const prevTestEnable = process.env.BFHL_ENABLE_CLOUDINARY_IN_TEST;
+
+    try {
+      // 1) Missing credentials -> 503 CLOUDINARY_NOT_CONFIGURED
+      process.env.BFHL_ENABLE_CLOUDINARY_IN_TEST = 'true';
+      process.env.CLOUDINARY_CLOUD_NAME = '';
+      process.env.CLOUDINARY_API_KEY = '';
+      process.env.CLOUDINARY_API_SECRET = '';
+      const unconfRes = await request(app)
+        .get(photoUrl)
+        .set('Authorization', `Bearer ${tl1Token}`);
+      expect(unconfRes.status).toBe(503);
+      expect(unconfRes.body.code).toBe('CLOUDINARY_NOT_CONFIGURED');
+
+      // Configure valid dummy credentials for fetch mock checks
+      process.env.CLOUDINARY_CLOUD_NAME = 'kvfztk3d';
+      process.env.CLOUDINARY_API_KEY = 'dummy_key';
+      process.env.CLOUDINARY_API_SECRET = 'dummy_secret';
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+      // 2) Cloudinary upstream 401 -> 502 CLOUDINARY_UPSTREAM_AUTH_ERROR
+      fetchSpy.mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }));
+      const authErrRes = await request(app)
+        .get(photoUrl)
+        .set('Authorization', `Bearer ${tl1Token}`);
+      expect(authErrRes.status).toBe(502);
+      expect(authErrRes.body.code).toBe('CLOUDINARY_UPSTREAM_AUTH_ERROR');
+      expect(JSON.stringify(authErrRes.body)).not.toContain('dummy_secret');
+
+      // 3) Cloudinary upstream 404 -> 404 CLOUDINARY_ASSET_NOT_FOUND
+      fetchSpy.mockResolvedValueOnce(new Response('Not Found', { status: 404 }));
+      const notFoundRes = await request(app)
+        .get(photoUrl)
+        .set('Authorization', `Bearer ${tl1Token}`);
+      expect(notFoundRes.status).toBe(404);
+      expect(notFoundRes.body.code).toBe('CLOUDINARY_ASSET_NOT_FOUND');
+
+      // 4) Cloudinary upstream 500 -> 502 CLOUDINARY_UPSTREAM_ERROR
+      fetchSpy.mockResolvedValueOnce(new Response('Bad Gateway', { status: 500 }));
+      const upstreamErrRes = await request(app)
+        .get(photoUrl)
+        .set('Authorization', `Bearer ${tl1Token}`);
+      expect(upstreamErrRes.status).toBe(502);
+      expect(upstreamErrRes.body.code).toBe('CLOUDINARY_UPSTREAM_ERROR');
+
+      // 5) Network exception -> 502 CLOUDINARY_NETWORK_ERROR
+      fetchSpy.mockRejectedValueOnce(new Error('socket hang up'));
+      const netErrRes = await request(app)
+        .get(photoUrl)
+        .set('Authorization', `Bearer ${tl1Token}`);
+      expect(netErrRes.status).toBe(502);
+      expect(netErrRes.body.code).toBe('CLOUDINARY_NETWORK_ERROR');
+    } finally {
+      vi.restoreAllMocks();
+      process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+      process.env.CLOUDINARY_API_KEY = prevKey;
+      process.env.CLOUDINARY_API_SECRET = prevSec;
+      process.env.BFHL_ENABLE_CLOUDINARY_IN_TEST = prevTestEnable;
     }
   });
 });
